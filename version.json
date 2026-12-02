@@ -1,5 +1,5 @@
 {
-  "version": "2026-11-16-importacao-calcinha-selecao-335",
-  "updatedAt": "2026-11-16T19:15:00-03:00",
-  "notes": "Corrige importador PDF de Calcinha para ler a nova coluna de seleção, respeitando apenas OPs marcadas na prévia. Preserva o formato antigo."
+  "version": "2026-12-01-filtro-necessidade-manejo-336",
+  "updatedAt": "2026-12-01T22:03:00-03:00",
+  "notes": "Corrige filtro acumulativo Necessidade no Manejo: lê valor pelo campo da OP, ignora listas contaminadas por outras colunas e mantém seleção múltipla e impressão filtrada."
 }

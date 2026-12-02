@@ -1,5 +1,5 @@
 (() => {
-  const APP_VERSION = "2026-11-16-importacao-calcinha-selecao-335";
+  const APP_VERSION = "2026-12-01-filtro-necessidade-manejo-336";
   const metaVersion = document.querySelector('meta[name="app-version"]');
   if (metaVersion) metaVersion.setAttribute("content", APP_VERSION);
 
@@ -5020,6 +5020,18 @@
 
   function valorLinhaFiltroExcel(linha, config) {
     if (!linha || !config) return "";
+
+    // A necessidade não pode depender da posição da coluna. Os módulos
+    // de Sutiã/Calcinha podem inserir/remover colunas e deslocar os índices.
+    if (config.campo === "necessidade") {
+      const campo = linha.querySelector('input[id$="-necessidade"], textarea[id$="-necessidade"]');
+      if (campo) return String(campo.value || "").trim();
+      const cabecalhos = [...(linha.closest("table")?.querySelectorAll("thead tr.manejo-head-row th") || [])];
+      const indice = cabecalhos.findIndex(th => normalizarFiltroExcelManejo(th.textContent).includes("NECESSIDADE"));
+      const celulaNecessidade = indice >= 0 ? linha.cells?.[indice] : null;
+      return String(celulaNecessidade?.querySelector("input, textarea")?.value || celulaNecessidade?.textContent || "").trim();
+    }
+
     const celula = linha.cells?.[config.coluna];
 
     if (config.campo === "referencia") {
@@ -5052,9 +5064,6 @@
     }
     if (config.campo === "cor") {
       return linha.dataset.cor || celula?.querySelector("input")?.value || celula?.textContent || "";
-    }
-    if (config.campo === "necessidade") {
-      return celula?.querySelector("input, textarea")?.value || celula?.textContent || "";
     }
     if (config.campo === "status") {
       return linha.dataset.status || celula?.textContent || "";
@@ -5101,13 +5110,17 @@
     const campo = document.getElementById(config.id);
     const valores = [];
 
-    if (campo instanceof HTMLSelectElement) {
-      valores.push(...[...campo.options]
-        .filter(option => option.value)
-        .map(option => String(option.value || option.textContent || "").trim()));
-    } else {
-      valores.push(...opcoesDoDatalistFiltroExcel(campo));
+    if (config.campo !== "necessidade") {
+      if (campo instanceof HTMLSelectElement) {
+        valores.push(...[...campo.options]
+          .filter(option => option.value)
+          .map(option => String(option.value || option.textContent || "").trim()));
+      } else {
+        valores.push(...opcoesDoDatalistFiltroExcel(campo));
+      }
     }
+    // Para Necessidade, as opções vêm somente dos campos de necessidade
+    // das OPs visíveis no setor, jamais de datalists reaproveitados por Cor.
 
     document.querySelectorAll("#listaManejoInline tr[data-manejo-row='1']")
       .forEach(linha => {
