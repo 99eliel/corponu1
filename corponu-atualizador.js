@@ -1,7 +1,7 @@
 (() => {
   "use strict";
 
-  const LOCAL_RELEASE = "2026-12-01-filtro-necessidade-manejo-336";
+  const LOCAL_RELEASE = "2026-12-01-lista-completa-necessidade-337";
   const INTERVALO_VERIFICACAO = 60 * 1000;
   const RELOAD_KEY = "corponu_web_release_recarregada";
 
