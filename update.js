@@ -1,5 +1,5 @@
 (() => {
-  const APP_VERSION = "2026-12-01-lista-completa-necessidade-337";
+  const APP_VERSION = "2026-12-01-impressao-calcinha-filtrada-338";
   const metaVersion = document.querySelector('meta[name="app-version"]');
   if (metaVersion) metaVersion.setAttribute("content", APP_VERSION);
 
@@ -5841,6 +5841,20 @@
   // Recalcula os filtros antes de fotografar as linhas, inclusive na digitação rápida.
   function imprimirManejoComFiltrosExcel() {
     const setor = setorAtualFiltroExcelManejo();
+
+    // Calcinha tem uma tela própria e seus filtros não existem na tabela
+    // legada. Roteia a impressão exclusivamente para essa lista filtrada.
+    if (setor === "calcinha" &&
+        document.querySelector('#manejo .manejo-setor-btn.active[data-setor="calcinha"]')) {
+      const modulo = window.CorpoNuManejoCalcinhaDedicado;
+      if (typeof modulo?.imprimirFiltradas === "function") {
+        modulo.imprimirFiltradas();
+      } else {
+        showUpdateToast("A impressão da Calcinha ainda não carregou. Atualize a página e tente novamente.");
+      }
+      return;
+    }
+
     const tbody = document.getElementById("listaManejoInline");
     const tabela = tbody?.closest("table");
     if (!tbody || !tabela) {

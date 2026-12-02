@@ -1,5 +1,5 @@
 {
-  "version": "2026-12-01-lista-completa-necessidade-337",
+  "version": "2026-12-01-impressao-calcinha-filtrada-338",
   "updatedAt": "2026-12-01T22:03:00-03:00",
-  "notes": "Lista de filtro Necessidade agora considera todas as OPs do setor, não somente linhas exibidas, preservando seleção múltipla, impressão e isolamento de Cor."
+  "notes": "Impressão do Manejo Calcinha usa os mesmos filtros da tela dedicada (fase, linha, status, buscas), sem imprimir todas as OPs. Manejo Sutiã preservado."
 }
