@@ -1,5 +1,5 @@
 {
-  "version": "2026-12-01-filtro-necessidade-manejo-336",
+  "version": "2026-12-01-lista-completa-necessidade-337",
   "updatedAt": "2026-12-01T22:03:00-03:00",
-  "notes": "Corrige filtro acumulativo Necessidade no Manejo: lê valor pelo campo da OP, ignora listas contaminadas por outras colunas e mantém seleção múltipla e impressão filtrada."
+  "notes": "Lista de filtro Necessidade agora considera todas as OPs do setor, não somente linhas exibidas, preservando seleção múltipla, impressão e isolamento de Cor."
 }
