@@ -1,5 +1,5 @@
 (() => {
-  const APP_VERSION = "2026-12-01-filtro-necessidade-manejo-336";
+  const APP_VERSION = "2026-12-01-lista-completa-necessidade-337";
   const metaVersion = document.querySelector('meta[name="app-version"]');
   if (metaVersion) metaVersion.setAttribute("content", APP_VERSION);
 
@@ -5110,17 +5110,24 @@
     const campo = document.getElementById(config.id);
     const valores = [];
 
-    if (config.campo !== "necessidade") {
-      if (campo instanceof HTMLSelectElement) {
-        valores.push(...[...campo.options]
-          .filter(option => option.value)
-          .map(option => String(option.value || option.textContent || "").trim()));
-      } else {
-        valores.push(...opcoesDoDatalistFiltroExcel(campo));
+    if (config.campo === "necessidade") {
+      // A lista dedicada é alimentada pelo app.js a partir de TODAS as OPs
+      // do setor ativo (getOrdensDoSetorManejo + getValorManejoParaFiltro).
+      // Não usar lista genérica nem índice de coluna: isso misturava Cor.
+      const listaNecessidade = document.getElementById("filtroManejoNecessidadeList");
+      if (listaNecessidade) {
+        valores.push(...[...listaNecessidade.querySelectorAll("option")]
+          .map(option => String(option.value || "").trim())
+          .filter(Boolean));
       }
+    } else if (campo instanceof HTMLSelectElement) {
+      valores.push(...[...campo.options]
+        .filter(option => option.value)
+        .map(option => String(option.value || option.textContent || "").trim()));
+    } else {
+      valores.push(...opcoesDoDatalistFiltroExcel(campo));
     }
-    // Para Necessidade, as opções vêm somente dos campos de necessidade
-    // das OPs visíveis no setor, jamais de datalists reaproveitados por Cor.
+    // Complementa com edições que ainda não foram salvas nas linhas atuais.
 
     document.querySelectorAll("#listaManejoInline tr[data-manejo-row='1']")
       .forEach(linha => {
