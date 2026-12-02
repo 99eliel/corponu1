@@ -25,6 +25,35 @@
       }
     })();
   </script>
+
+<style id="cnCelRelStyle">
+#celulas .cnCelRelPanel{margin:20px 0;padding:18px;border:1px solid #d7e0ec;border-radius:14px;background:#f8faff;color:#172033}
+#celulas .cnCelRelPanel.hidden{display:none}
+#celulas .cnCelRelHeading{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+#celulas .cnCelRelHeading h3{margin:0 0 5px}
+#celulas .cnCelRelHeading p,#celulas .cnCelRelNote{font-size:13px;color:#51627a;margin:5px 0 12px}
+#celulas .cnCelRelFilters{display:grid;grid-template-columns:repeat(auto-fit,minmax(155px,1fr));gap:10px;align-items:end;margin:15px 0}
+#celulas .cnCelRelFilters label{display:flex;flex-direction:column;gap:5px;font-size:12px;font-weight:700;min-width:0}
+#celulas .cnCelRelFilters input,#celulas .cnCelRelFilters select{width:100%;min-width:0;padding:10px;border:1px solid #cbd5e1;border-radius:8px;background:#fff;color:#172033}
+#celulas .cnCelRelSummary{display:grid;grid-template-columns:repeat(auto-fit,minmax(135px,1fr));gap:8px;margin:12px 0}
+#celulas .cnCelRelMetric{background:#fff;border:1px solid #dce3ec;border-radius:9px;padding:10px}
+#celulas .cnCelRelMetric span{display:block;font-size:11px;color:#50617a;font-weight:650}
+#celulas .cnCelRelMetric strong{display:block;font-size:21px;margin-top:5px}
+#celulas .cnCelRelGroup{background:#fff;border:1px solid #dce3ec;border-radius:9px;padding:12px;margin:12px 0}
+#celulas .cnCelRelGroup h4{margin:0 0 6px;font-size:16px}
+#celulas .cnCelRelGroupSummary{font-size:12px;color:#51627a;margin:0 0 10px}
+#celulas .cnCelRelScroll{overflow:auto}
+#celulas .cnCelRelTable{width:100%;border-collapse:collapse;font-size:12px;min-width:850px}
+#celulas .cnCelRelTable td,#celulas .cnCelRelTable th{padding:8px 6px;border-bottom:1px solid #e2e8f0;text-align:left;white-space:normal}
+#celulas .cnCelRelTable th{background:#edf2f9}
+#celulas .cnCelRelTable .cnCelRelNum{text-align:right;white-space:nowrap}
+#celulas .cnCelRelOk,#celulas .cnCelRelPending,#celulas .cnCelRelUnknown{display:inline-block;padding:3px 7px;border-radius:7px;font-weight:700;white-space:nowrap}
+#celulas .cnCelRelOk{background:#dcfce7;color:#166534}
+#celulas .cnCelRelPending{background:#fef3c7;color:#92400e}
+#celulas .cnCelRelUnknown{background:#e2e8f0;color:#334155}
+#celulas .cnCelRelEmpty{padding:14px;background:#fff;border-radius:8px;color:#51627a}
+</style>
+
 </head>
 <body>
   <section id="authScreen" class="auth-screen">
@@ -895,6 +924,7 @@
               <p>Acompanhe tudo que está nas células internas. O cadastro fica separado em Gerenciar células.</p>
             </div>
             <div class="actions">
+              <button class="btn btn-print" id="btnToggleRelatorioCelulas" type="button" aria-expanded="false" aria-controls="painelRelatorioCelulas">Relatório de células</button>
               <button class="btn" id="btnToggleGerenciarCelulas" type="button">Gerenciar células</button>
             </div>
           </div>
@@ -917,6 +947,21 @@
               <strong id="celulasPecasRecebidas">0</strong>
             </div>
           </div>
+
+
+          <section id="painelRelatorioCelulas" class="cnCelRelPanel hidden" aria-label="Relatório de células">
+            <div class="cnCelRelHeading"><div><h3>Relatório de células</h3><p>Consulte cada célula, as OPs em andamento e o histórico de bipagem. Os filtros são exclusivos do relatório.</p></div><button class="btn btn-print" id="btnImprimirRelatorioCelulas" type="button" disabled>Imprimir relatório</button></div>
+            <div class="cnCelRelFilters">
+              <label>Célula<select id="relCelulaNome"><option value="">Todas as células</option></select></label>
+              <label>Bipagem<select id="relCelulaBipagem"><option value="">Todas as bipagens</option><option value="bipado">Bipado</option><option value="nao_bipado">Não bipado</option><option value="sem_confirmacao">Sem confirmação</option></select></label>
+              <label>Situação<select id="relCelulaLocal"><option value="">Todas (inclui histórico)</option><option value="em_celula">Em célula agora</option><option value="retornou">Retornou</option><option value="finalizado">Finalizado</option><option value="encaminhado">Encaminhado</option><option value="outro">Outra situação</option></select></label>
+              <label>Buscar<input id="relCelulaBusca" type="search" placeholder="OP, referência, cor, processo..." /></label>
+              <button class="btn" id="btnLimparRelatorioCelulas" type="button">Limpar filtros</button>
+            </div>
+            <p class="cnCelRelNote">Em célula = movimentação em andamento. Encaminhadas sem registro de bipagem aparecem como “Sem confirmação”. Totais de peças e bipagem são por movimentação; uma OP pode ter mais de uma etapa.</p>
+            <div class="cnCelRelSummary" id="relCelulaResumo"></div>
+            <div id="relCelulaDetalhes"></div>
+          </section>
 
           <div class="panel-subheader">
             <div>
@@ -2019,8 +2064,8 @@
     #pdfPreviewBody tr.pdf-op-desmarcada333{opacity:.5}
     #pdfPreviewBody tr.pdf-op-desmarcada333 td{background:#f8fafc}
   </style>
-  <script src="update.js?v=2026-12-01-ordenacao-calcinha-339"></script>
-  <script type="module" src="app.js?v=2026-12-01-ordenacao-calcinha-339"></script>
+  <script src="update.js?v=2026-12-01-relatorio-celulas-340"></script>
+  <script type="module" src="app.js?v=2026-12-01-relatorio-celulas-340"></script>
   <div class="modal-backdrop hidden" id="modalMovimentacao">
     <div class="modal-card movimentacao-modal-card">
       <div class="modal-header">
@@ -2144,7 +2189,7 @@
   </div>
 
 
-  <script src="./corponu-atualizador.js?v=2026-10-30-alca-cortagem-montagem-sem-x2-326"></script>
+  <script src="./corponu-atualizador.js?v=2026-12-01-relatorio-celulas-340"></script>
   <script src="./corponu-pagamentos-seguro.js?v=2026-09-22-sutia-lateral-padrao-312"></script>
   <script type="module" src="./corponu-pagamentos-manual.js?v=2026-07-30-rastreamento-enviar-manejo-17"></script>
     <script src="./corponu-necessidade-livre.js?v=2026-07-30-rastreamento-enviar-manejo-17"></script>

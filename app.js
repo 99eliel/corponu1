@@ -6924,7 +6924,186 @@ async function organizarCelulasDuplicadas() {
   }
 }
 
+function situacaoBipagemRelatorioCelulas(mov) {
+  const status = String(mov.status || "em_andamento").trim().toLowerCase();
+  if (status === "finalizado" || mov.bipado === true || mov.bipadoInternamente === true || mov.bipadoEm || mov.bipadoPor) return "bipado";
+  if (status === "encaminhado" || mov.encaminhado === true) return "sem_confirmacao";
+  return "nao_bipado";
+}
+
+function situacaoLocalRelatorioCelulas(mov) {
+  const status = String(mov.status || "em_andamento").trim().toLowerCase();
+  if (status === "encaminhado" || mov.encaminhado === true) return "encaminhado";
+  if (status === "finalizado" || situacaoBipagemRelatorioCelulas(mov) === "bipado") return "finalizado";
+  if (status === "retornou" || mov.dataChegada) return "retornou";
+  if (status === "em_andamento") return "em_celula";
+  return "outro";
+}
+
+function quantidadeRelatorioCelulas(valor) {
+  const n = Number(valor || 0);
+  return Number.isFinite(n) ? n : 0;
+}
+
+function montarDadosRelatorioCelulas(movimentos, cadastros, filtros) {
+  const nomes = new Map();
+  const ids = new Map();
+  for (const cadastro of cadastros) {
+    const chave = chaveCelulaCanonica(cadastro.nome);
+    if (!chave) continue;
+    nomes.set(chave, cadastro.nome);
+    if (cadastro.id) ids.set(String(cadastro.id), chave);
+  }
+  const linhas = [];
+  for (const mov of movimentos) {
+    if (mov.tipoDestino !== "celula") continue;
+    const chave = ids.get(String(mov.destinoId || "")) || chaveCelulaCanonica(mov.destino || "") || "__sem_celula__";
+    if (!nomes.has(chave)) nomes.set(chave, mov.destino || "Célula não identificada");
+    linhas.push({mov, chave, bipagem: situacaoBipagemRelatorioCelulas(mov), local: situacaoLocalRelatorioCelulas(mov)});
+  }
+  const opcoes = [...nomes.entries()].sort((a,b) => a[1].localeCompare(b[1], "pt-BR", {numeric:true}));
+  const selecionadas = linhas.filter(item => {
+    const {mov,chave,bipagem,local} = item;
+    if (filtros.celula && filtros.celula !== chave) return false;
+    if (filtros.bipagem && filtros.bipagem !== bipagem) return false;
+    if (filtros.local && filtros.local !== local) return false;
+    if (filtros.busca && !normalizarTexto([mov.numeroOP,mov.referencia,mov.cor,nomes.get(chave),mov.processo].join(" ")).includes(filtros.busca)) return false;
+    return true;
+  });
+  function totais(items) {
+    const ops = new Set();
+    const t = {movimentos:items.length, ops:0, enviadas:0, recebidas:0, emCelula:0, pecasEmCelula:0, bipadas:0, naoBipadas:0, semConfirmacao:0, falta:0};
+    for (const item of items) {
+      const mov = item.mov;
+      ops.add(String(mov.opId || mov.numeroOP || mov.id));
+      const qtd = quantidadeRelatorioCelulas(mov.quantidadeEnviada);
+      t.enviadas += qtd;
+      t.recebidas += quantidadeRelatorioCelulas(mov.quantidadeRecebida);
+      t.falta += quantidadeRelatorioCelulas(mov.falta);
+      if (item.local === "em_celula") { t.emCelula++; t.pecasEmCelula += qtd; }
+      if (item.bipagem === "bipado") t.bipadas++;
+      else if (item.bipagem === "nao_bipado") t.naoBipadas++;
+      else t.semConfirmacao++;
+    }
+    t.ops = ops.size;
+    return t;
+  }
+  const agrupadas = new Map();
+  for (const item of selecionadas) {
+    if (!agrupadas.has(item.chave)) agrupadas.set(item.chave, []);
+    agrupadas.get(item.chave).push(item);
+  }
+  const grupos = opcoes.filter(([chave]) => agrupadas.has(chave)).map(([chave,nome]) => {
+    const items = agrupadas.get(chave).sort((a,b) => String(a.mov.numeroOP || "").localeCompare(String(b.mov.numeroOP || ""), "pt-BR", {numeric:true}) || String(a.mov.dataEnvio || "").localeCompare(String(b.mov.dataEnvio || "")));
+    return {chave,nome,items,totais:totais(items)};
+  });
+  return {opcoes, grupos, totais:totais(selecionadas)};
+}
+
+const LABEL_BIPAGEM_RELATORIO_CELULAS = {bipado:"Bipado",nao_bipado:"Não bipado",sem_confirmacao:"Sem confirmação"};
+const LABEL_LOCAL_RELATORIO_CELULAS = {em_celula:"Em célula",retornou:"Retornou",finalizado:"Finalizado",encaminhado:"Encaminhado",outro:"Outra situação"};
+
+function filtrosRelatorioCelulas() {
+  const valor = id => document.getElementById(id)?.value || "";
+  return {
+    celula:valor("relCelulaNome"),
+    bipagem:valor("relCelulaBipagem"),
+    local:valor("relCelulaLocal"),
+    busca:normalizarTexto(valor("relCelulaBusca"))
+  };
+}
+
+function dadosRelatorioCelulas() {
+  return montarDadosRelatorioCelulas(state.movimentacoesProducao || [], getCelulasUnicas({incluirInativas:true}), filtrosRelatorioCelulas());
+}
+
+function numeroRelatorioCelulas(n) {
+  return quantidadeRelatorioCelulas(n).toLocaleString("pt-BR");
+}
+
+function htmlResumoRelatorioCelulas(t) {
+  return [
+    ["OPs distintas",t.ops],["Movimentações",t.movimentos],["Em célula (mov.)",t.emCelula],
+    ["Peças em célula",t.pecasEmCelula],["Bipadas (mov.)",t.bipadas],["Não bipadas (mov.)",t.naoBipadas],
+    ["Sem confirmação (mov.)",t.semConfirmacao],["Peças enviadas",t.enviadas],["Peças recebidas",t.recebidas],["Falta",t.falta]
+  ].map(([label,n]) => '<div class="cnCelRelMetric"><span>'+escapeHtml(label)+'</span><strong>'+numeroRelatorioCelulas(n)+'</strong></div>').join("");
+}
+
+function htmlDetalhesRelatorioCelulas(dados) {
+  const e = escapeHtml;
+  const n = numeroRelatorioCelulas;
+  const data = v => e(dataISOParaBR(v) || v || "—");
+  if (!dados.grupos.length) return '<p class="cnCelRelEmpty">Nenhuma movimentação corresponde aos filtros.</p>';
+  const header = '<thead><tr><th>OP</th><th>REF</th><th>Cor</th><th>Processo</th><th>Qtd enviada</th><th>Qtd recebida</th><th>Falta</th><th>Envio</th><th>Chegada</th><th>Situação</th><th>Bipagem</th></tr></thead>';
+  return dados.grupos.map(grupo => {
+    const t = grupo.totais;
+    const rows = grupo.items.map(({mov,bipagem,local}) => {
+      const classe = bipagem === "bipado" ? "cnCelRelOk" : bipagem === "nao_bipado" ? "cnCelRelPending" : "cnCelRelUnknown";
+      return '<tr><td><strong>'+e(mov.numeroOP || "—")+'</strong></td><td>'+e(mov.referencia || "—")+'</td><td>'+e(mov.cor || "—")+'</td><td>'+e(mov.processo || "—")+'</td><td class="cnCelRelNum">'+n(mov.quantidadeEnviada)+'</td><td class="cnCelRelNum">'+n(mov.quantidadeRecebida)+'</td><td class="cnCelRelNum">'+n(mov.falta)+'</td><td>'+data(mov.dataEnvio)+'</td><td>'+data(mov.dataChegada)+'</td><td>'+e(LABEL_LOCAL_RELATORIO_CELULAS[local])+'</td><td><span class="'+classe+'">'+e(LABEL_BIPAGEM_RELATORIO_CELULAS[bipagem])+'</span></td></tr>';
+    }).join("");
+    return '<section class="cnCelRelGroup"><h4>'+e(grupo.nome)+'</h4><p class="cnCelRelGroupSummary">'+n(t.ops)+' OPs distintas · '+n(t.movimentos)+' movimentações · '+n(t.pecasEmCelula)+' peças em célula · '+n(t.bipadas)+' bipadas · '+n(t.naoBipadas)+' não bipadas · '+n(t.semConfirmacao)+' sem confirmação</p><div class="cnCelRelScroll"><table class="cnCelRelTable">'+header+'<tbody>'+rows+'</tbody><tfoot><tr><th colspan="4">Total da célula</th><th class="cnCelRelNum">'+n(t.enviadas)+'</th><th class="cnCelRelNum">'+n(t.recebidas)+'</th><th class="cnCelRelNum">'+n(t.falta)+'</th><th colspan="4"></th></tr></tfoot></table></div></section>';
+  }).join("");
+}
+
+function renderRelatorioCelulas() {
+  const painel = document.getElementById("painelRelatorioCelulas");
+  if (!painel || painel.classList.contains("hidden")) return;
+  const select = document.getElementById("relCelulaNome");
+  const escolhido = select.value;
+  const dadosIniciais = dadosRelatorioCelulas();
+  const htmlOpcoes = '<option value="">Todas as células</option>'+dadosIniciais.opcoes.map(([chave,nome]) => '<option value="'+escapeHtml(chave)+'">'+escapeHtml(nome)+'</option>').join("");
+  if (select.dataset.opcoes !== htmlOpcoes) {
+    select.innerHTML = htmlOpcoes;
+    select.dataset.opcoes = htmlOpcoes;
+    select.value = dadosIniciais.opcoes.some(([chave]) => chave === escolhido) ? escolhido : "";
+  }
+  const dados = select.value === escolhido ? dadosIniciais : dadosRelatorioCelulas();
+  const pronto = Boolean(state.dadosCarregados.movimentacoes);
+  document.getElementById("relCelulaResumo").innerHTML = pronto ? htmlResumoRelatorioCelulas(dados.totais) : "";
+  document.getElementById("relCelulaDetalhes").innerHTML = pronto ? htmlDetalhesRelatorioCelulas(dados) : '<p class="cnCelRelEmpty">Carregando movimentações...</p>';
+  document.getElementById("btnImprimirRelatorioCelulas").disabled = !pronto || !dados.totais.movimentos;
+}
+
+function imprimirRelatorioCelulas() {
+  if (!state.dadosCarregados.movimentacoes) return toast("Aguarde o carregamento das movimentações.");
+  const dados = dadosRelatorioCelulas();
+  if (!dados.totais.movimentos) return toast("Nenhuma movimentação corresponde aos filtros.");
+  const e = escapeHtml;
+  const filtros = ["relCelulaNome","relCelulaBipagem","relCelulaLocal"].map(id => document.getElementById(id)?.selectedOptions?.[0]?.textContent || "");
+  const busca = document.getElementById("relCelulaBusca")?.value?.trim();
+  if (busca) filtros.push("Busca: "+busca);
+  const css = '@page{size:A4 landscape;margin:10mm}*{box-sizing:border-box}body{font-family:Arial,sans-serif;font-size:10px;color:#172033;margin:0}h1{font-size:20px;margin:0 0 5px}p{margin:4px 0 10px}.cnCelRelSummary{display:grid;grid-template-columns:repeat(5,1fr);gap:5px;margin:10px 0}.cnCelRelMetric{border:1px solid #b9c1cb;padding:5px}.cnCelRelMetric span,.cnCelRelMetric strong{display:block}.cnCelRelMetric strong{font-size:14px;margin-top:3px}.cnCelRelGroup h4{font-size:14px;margin:14px 0 4px;break-after:avoid}.cnCelRelGroupSummary{break-after:avoid}.cnCelRelTable{width:100%;border-collapse:collapse;font-size:9px}.cnCelRelTable th,.cnCelRelTable td{border:1px solid #bac2cc;padding:5px 4px;text-align:left;overflow-wrap:anywhere}.cnCelRelTable th{background:#edf1f5}.cnCelRelTable thead{display:table-header-group}.cnCelRelTable tr{break-inside:avoid}.cnCelRelTable .cnCelRelNum{text-align:right}.cnCelRelOk,.cnCelRelPending,.cnCelRelUnknown{font-weight:bold}.cnCelRelGroup{margin-bottom:12px}';
+  const html = '<!doctype html><html lang="pt-BR"><head><meta charset="UTF-8"><title>Corpo Nu Flow — Relatório de células</title><style>'+css+'</style></head><body><h1>Corpo Nu Flow — Relatório de células</h1><p>Emitido em '+e(new Date().toLocaleString("pt-BR"))+' | '+e(filtros.join(" · "))+'</p><p>Totais por movimentação; OPs podem passar por mais de uma etapa. Em célula = movimentação em andamento. Encaminhado sem evidência de bipagem é sem confirmação.</p><div class="cnCelRelSummary">'+htmlResumoRelatorioCelulas(dados.totais)+'</div>'+htmlDetalhesRelatorioCelulas(dados)+'</body></html>';
+  const janela = window.open("","_blank");
+  if (!janela) return toast("Permita pop-ups para imprimir o relatório.");
+  janela.document.open();
+  janela.document.write(html);
+  janela.document.close();
+  janela.focus();
+  window.setTimeout(() => { if (!janela.closed) janela.print(); }, 150);
+}
+
+function configurarRelatorioCelulas() {
+  const botao = document.getElementById("btnToggleRelatorioCelulas");
+  const painel = document.getElementById("painelRelatorioCelulas");
+  if (!botao || !painel) return;
+  botao.addEventListener("click", () => {
+    const aberto = painel.classList.toggle("hidden") === false;
+    botao.textContent = aberto ? "Ocultar relatório" : "Relatório de células";
+    botao.setAttribute("aria-expanded",String(aberto));
+    if (aberto) renderRelatorioCelulas();
+  });
+  for (const id of ["relCelulaNome","relCelulaBipagem","relCelulaLocal"]) document.getElementById(id)?.addEventListener("change",renderRelatorioCelulas);
+  document.getElementById("relCelulaBusca")?.addEventListener("input",renderRelatorioCelulas);
+  document.getElementById("btnLimparRelatorioCelulas")?.addEventListener("click", () => {
+    for (const id of ["relCelulaNome","relCelulaBipagem","relCelulaLocal","relCelulaBusca"]) document.getElementById(id).value = "";
+    renderRelatorioCelulas();
+  });
+  document.getElementById("btnImprimirRelatorioCelulas")?.addEventListener("click",imprimirRelatorioCelulas);
+}
+
 function configurarCelulas() {
+  configurarRelatorioCelulas();
   const form = document.getElementById("formCelula");
   if (form) {
     form.addEventListener("submit", salvarCelula);
@@ -7075,6 +7254,7 @@ function renderCelulas() {
 
 
 function renderCelulasMovimentacoes() {
+  renderRelatorioCelulas();
   const tbody = document.getElementById("listaCelulasMovimentacoes");
   if (!tbody) return;
 

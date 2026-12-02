@@ -1,5 +1,5 @@
 (() => {
-  const APP_VERSION = "2026-12-01-ordenacao-calcinha-339";
+  const APP_VERSION = "2026-12-01-relatorio-celulas-340";
   const metaVersion = document.querySelector('meta[name="app-version"]');
   if (metaVersion) metaVersion.setAttribute("content", APP_VERSION);
 
