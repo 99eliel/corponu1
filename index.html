@@ -924,7 +924,6 @@
               <p>Acompanhe tudo que está nas células internas. O cadastro fica separado em Gerenciar células.</p>
             </div>
             <div class="actions">
-              <button class="btn btn-print" id="btnToggleRelatorioCelulas" type="button" aria-expanded="false" aria-controls="painelRelatorioCelulas">Relatório de células</button>
               <button class="btn" id="btnToggleGerenciarCelulas" type="button">Gerenciar células</button>
             </div>
           </div>
@@ -949,26 +948,28 @@
           </div>
 
 
-          <section id="painelRelatorioCelulas" class="cnCelRelPanel hidden" aria-label="Relatório de células">
-            <div class="cnCelRelHeading"><div><h3>Relatório de células</h3><p>Consulte cada célula, as OPs em andamento e o histórico de bipagem. Os filtros são exclusivos do relatório.</p></div><button class="btn btn-print" id="btnImprimirRelatorioCelulas" type="button" disabled>Imprimir relatório</button></div>
+          <section id="painelRelatorioCelulas" class="cnCelRelPanel" aria-label="Filtros de células">
+            <div class="cnCelRelHeading"><div><h3>Filtros de células</h3><p>Filtre a tabela abaixo e imprima os mesmos resultados.</p></div><button class="btn btn-print" id="btnImprimirRelatorioCelulas" type="button" disabled>Imprimir relatório</button></div>
             <div class="cnCelRelFilters">
               <label>Célula<select id="relCelulaNome"><option value="">Todas as células</option></select></label>
               <label>Bipagem<select id="relCelulaBipagem"><option value="">Todas as bipagens</option><option value="bipado">Bipado</option><option value="nao_bipado">Não bipado</option><option value="sem_confirmacao">Sem confirmação</option></select></label>
               <label>Situação<select id="relCelulaLocal"><option value="">Todas (inclui histórico)</option><option value="em_celula">Em célula agora</option><option value="retornou">Retornou</option><option value="finalizado">Finalizado</option><option value="encaminhado">Encaminhado</option><option value="outro">Outra situação</option></select></label>
               <label>Buscar<input id="relCelulaBusca" type="search" placeholder="OP, referência, cor, processo..." /></label>
+              <label>Filtrar data de<select id="relCelulaTipoData"><option value="envio">Envio</option><option value="chegada">Chegada</option></select></label>
+              <label>Data inicial<input id="relCelulaDataInicio" type="date" /></label>
+              <label>Data final<input id="relCelulaDataFim" type="date" /></label>
               <button class="btn" id="btnLimparRelatorioCelulas" type="button">Limpar filtros</button>
             </div>
             <p class="cnCelRelNote">Em célula = movimentação em andamento. Encaminhadas sem registro de bipagem aparecem como “Sem confirmação”. Totais de peças e bipagem são por movimentação; uma OP pode ter mais de uma etapa.</p>
             <div class="cnCelRelSummary" id="relCelulaResumo"></div>
-            <div id="relCelulaDetalhes"></div>
+            <p class="cnCelRelNote" id="relCelulaMensagem" aria-live="polite"></p>
           </section>
 
           <div class="panel-subheader">
             <div>
               <h3>O que está nas células</h3>
-              <p>Movimentações abertas e retornadas de células internas.</p>
+              <p>Movimentações de células internas conforme os filtros acima.</p>
             </div>
-            <input id="buscaCelulaMovimentacoes" class="search" type="text" placeholder="Buscar OP, ref., célula, processo..." />
           </div>
 
           <div class="table-wrap">
@@ -985,6 +986,7 @@
                   <th>Chegada</th>
                   <th>Falta</th>
                   <th>Status</th>
+                  <th>Bipagem</th>
                   <th>Ações</th>
                 </tr>
               </thead>
@@ -2064,8 +2066,8 @@
     #pdfPreviewBody tr.pdf-op-desmarcada333{opacity:.5}
     #pdfPreviewBody tr.pdf-op-desmarcada333 td{background:#f8fafc}
   </style>
-  <script src="update.js?v=2026-12-01-relatorio-celulas-340"></script>
-  <script type="module" src="app.js?v=2026-12-01-relatorio-celulas-340"></script>
+  <script src="update.js?v=2026-12-01-filtros-celulas-periodo-341"></script>
+  <script type="module" src="app.js?v=2026-12-01-filtros-celulas-periodo-341"></script>
   <div class="modal-backdrop hidden" id="modalMovimentacao">
     <div class="modal-card movimentacao-modal-card">
       <div class="modal-header">
@@ -2189,7 +2191,7 @@
   </div>
 
 
-  <script src="./corponu-atualizador.js?v=2026-12-01-relatorio-celulas-340"></script>
+  <script src="./corponu-atualizador.js?v=2026-12-01-filtros-celulas-periodo-341"></script>
   <script src="./corponu-pagamentos-seguro.js?v=2026-09-22-sutia-lateral-padrao-312"></script>
   <script type="module" src="./corponu-pagamentos-manual.js?v=2026-07-30-rastreamento-enviar-manejo-17"></script>
     <script src="./corponu-necessidade-livre.js?v=2026-07-30-rastreamento-enviar-manejo-17"></script>

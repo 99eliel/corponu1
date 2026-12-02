@@ -6945,6 +6945,24 @@ function quantidadeRelatorioCelulas(valor) {
   return Number.isFinite(n) ? n : 0;
 }
 
+function dataFiltroRelatorioCelulas(valor) {
+  const texto = String(valor || "").trim();
+  const iso = texto.match(/^(\d{4})-(\d{2})-(\d{2})(?:$|T)/);
+  const br = texto.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
+  if (!iso && !br) return "";
+  const [a,m,d] = iso ? iso.slice(1,4).map(Number) : [Number(br[3]),Number(br[2]),Number(br[1])];
+  const data = new Date(Date.UTC(a,m-1,d));
+  if (data.getUTCFullYear() !== a || data.getUTCMonth() !== m-1 || data.getUTCDate() !== d) return "";
+  return `${String(a).padStart(4,"0")}-${String(m).padStart(2,"0")}-${String(d).padStart(2,"0")}`;
+}
+
+function atendePeriodoRelatorioCelulas(mov,filtros) {
+  if (!filtros.inicio && !filtros.fim) return true;
+  if (filtros.inicio && filtros.fim && filtros.inicio > filtros.fim) return false;
+  const data = dataFiltroRelatorioCelulas(filtros.tipoData === "chegada" ? mov.dataChegada : mov.dataEnvio);
+  return Boolean(data && (!filtros.inicio || data >= filtros.inicio) && (!filtros.fim || data <= filtros.fim));
+}
+
 function montarDadosRelatorioCelulas(movimentos, cadastros, filtros) {
   const nomes = new Map();
   const ids = new Map();
@@ -6967,7 +6985,8 @@ function montarDadosRelatorioCelulas(movimentos, cadastros, filtros) {
     if (filtros.celula && filtros.celula !== chave) return false;
     if (filtros.bipagem && filtros.bipagem !== bipagem) return false;
     if (filtros.local && filtros.local !== local) return false;
-    if (filtros.busca && !normalizarTexto([mov.numeroOP,mov.referencia,mov.cor,nomes.get(chave),mov.processo].join(" ")).includes(filtros.busca)) return false;
+    if (!atendePeriodoRelatorioCelulas(mov,filtros)) return false;
+    if (filtros.busca && !normalizarTexto([mov.numeroOP,mov.referencia,mov.cor,mov.destino,nomes.get(chave),mov.processo,mov.status,LABEL_BIPAGEM_RELATORIO_CELULAS[bipagem],LABEL_LOCAL_RELATORIO_CELULAS[local]].join(" ")).includes(filtros.busca)) return false;
     return true;
   });
   function totais(items) {
@@ -6997,7 +7016,7 @@ function montarDadosRelatorioCelulas(movimentos, cadastros, filtros) {
     const items = agrupadas.get(chave).sort((a,b) => String(a.mov.numeroOP || "").localeCompare(String(b.mov.numeroOP || ""), "pt-BR", {numeric:true}) || String(a.mov.dataEnvio || "").localeCompare(String(b.mov.dataEnvio || "")));
     return {chave,nome,items,totais:totais(items)};
   });
-  return {opcoes, grupos, totais:totais(selecionadas)};
+  return {opcoes, grupos, selecionadas, totais:totais(selecionadas)};
 }
 
 const LABEL_BIPAGEM_RELATORIO_CELULAS = {bipado:"Bipado",nao_bipado:"Não bipado",sem_confirmacao:"Sem confirmação"};
@@ -7009,7 +7028,10 @@ function filtrosRelatorioCelulas() {
     celula:valor("relCelulaNome"),
     bipagem:valor("relCelulaBipagem"),
     local:valor("relCelulaLocal"),
-    busca:normalizarTexto(valor("relCelulaBusca"))
+    busca:normalizarTexto(valor("relCelulaBusca")),
+    tipoData:valor("relCelulaTipoData") || "envio",
+    inicio:valor("relCelulaDataInicio"),
+    fim:valor("relCelulaDataFim")
   };
 }
 
@@ -7046,23 +7068,36 @@ function htmlDetalhesRelatorioCelulas(dados) {
 }
 
 function renderRelatorioCelulas() {
-  const painel = document.getElementById("painelRelatorioCelulas");
-  if (!painel || painel.classList.contains("hidden")) return;
   const select = document.getElementById("relCelulaNome");
+  if (!select) return dadosRelatorioCelulas();
   const escolhido = select.value;
-  const dadosIniciais = dadosRelatorioCelulas();
-  const htmlOpcoes = '<option value="">Todas as células</option>'+dadosIniciais.opcoes.map(([chave,nome]) => '<option value="'+escapeHtml(chave)+'">'+escapeHtml(nome)+'</option>').join("");
+  const dados = dadosRelatorioCelulas();
+  const htmlOpcoes = '<option value="">Todas as células</option>'+dados.opcoes.map(([chave,nome]) => '<option value="'+escapeHtml(chave)+'">'+escapeHtml(nome)+'</option>').join("");
   if (select.dataset.opcoes !== htmlOpcoes) {
     select.innerHTML = htmlOpcoes;
     select.dataset.opcoes = htmlOpcoes;
-    select.value = dadosIniciais.opcoes.some(([chave]) => chave === escolhido) ? escolhido : "";
+    // Preserva uma seleção mesmo durante atualização dos dados.
+    if (escolhido && !dados.opcoes.some(([chave]) => chave === escolhido)) {
+      const anterior = document.createElement("option");
+      anterior.value = escolhido;
+      anterior.textContent = escolhido;
+      select.appendChild(anterior);
+    }
+    select.value = escolhido;
   }
-  const dados = select.value === escolhido ? dadosIniciais : dadosRelatorioCelulas();
   const pronto = Boolean(state.dadosCarregados.movimentacoes);
+  const f = filtrosRelatorioCelulas();
+  const periodoInvalido = Boolean(f.inicio && f.fim && f.inicio > f.fim);
+  const mensagem = document.getElementById("relCelulaMensagem");
+  if (mensagem) {
+    mensagem.textContent = periodoInvalido ? "A data inicial não pode ser posterior à data final." : !pronto ? "Carregando movimentações..." : dados.totais.movimentos.toLocaleString("pt-BR")+" movimentações encontradas. A impressão inclui todos os resultados filtrados.";
+    mensagem.setAttribute("role",periodoInvalido ? "alert" : "status");
+  }
   document.getElementById("relCelulaResumo").innerHTML = pronto ? htmlResumoRelatorioCelulas(dados.totais) : "";
-  document.getElementById("relCelulaDetalhes").innerHTML = pronto ? htmlDetalhesRelatorioCelulas(dados) : '<p class="cnCelRelEmpty">Carregando movimentações...</p>';
-  document.getElementById("btnImprimirRelatorioCelulas").disabled = !pronto || !dados.totais.movimentos;
+  document.getElementById("btnImprimirRelatorioCelulas").disabled = !pronto || periodoInvalido || !dados.totais.movimentos;
+  return dados;
 }
+
 
 function imprimirRelatorioCelulas() {
   if (!state.dadosCarregados.movimentacoes) return toast("Aguarde o carregamento das movimentações.");
@@ -7070,6 +7105,8 @@ function imprimirRelatorioCelulas() {
   if (!dados.totais.movimentos) return toast("Nenhuma movimentação corresponde aos filtros.");
   const e = escapeHtml;
   const filtros = ["relCelulaNome","relCelulaBipagem","relCelulaLocal"].map(id => document.getElementById(id)?.selectedOptions?.[0]?.textContent || "");
+  const periodo = filtrosRelatorioCelulas();
+  if (periodo.inicio || periodo.fim) filtros.push("Data de "+(periodo.tipoData === "chegada" ? "chegada" : "envio")+": "+(dataISOParaBR(periodo.inicio) || "sem início")+" até "+(dataISOParaBR(periodo.fim) || "sem fim"));
   const busca = document.getElementById("relCelulaBusca")?.value?.trim();
   if (busca) filtros.push("Busca: "+busca);
   const css = '@page{size:A4 landscape;margin:10mm}*{box-sizing:border-box}body{font-family:Arial,sans-serif;font-size:10px;color:#172033;margin:0}h1{font-size:20px;margin:0 0 5px}p{margin:4px 0 10px}.cnCelRelSummary{display:grid;grid-template-columns:repeat(5,1fr);gap:5px;margin:10px 0}.cnCelRelMetric{border:1px solid #b9c1cb;padding:5px}.cnCelRelMetric span,.cnCelRelMetric strong{display:block}.cnCelRelMetric strong{font-size:14px;margin-top:3px}.cnCelRelGroup h4{font-size:14px;margin:14px 0 4px;break-after:avoid}.cnCelRelGroupSummary{break-after:avoid}.cnCelRelTable{width:100%;border-collapse:collapse;font-size:9px}.cnCelRelTable th,.cnCelRelTable td{border:1px solid #bac2cc;padding:5px 4px;text-align:left;overflow-wrap:anywhere}.cnCelRelTable th{background:#edf1f5}.cnCelRelTable thead{display:table-header-group}.cnCelRelTable tr{break-inside:avoid}.cnCelRelTable .cnCelRelNum{text-align:right}.cnCelRelOk,.cnCelRelPending,.cnCelRelUnknown{font-weight:bold}.cnCelRelGroup{margin-bottom:12px}';
@@ -7084,23 +7121,20 @@ function imprimirRelatorioCelulas() {
 }
 
 function configurarRelatorioCelulas() {
-  const botao = document.getElementById("btnToggleRelatorioCelulas");
-  const painel = document.getElementById("painelRelatorioCelulas");
-  if (!botao || !painel) return;
-  botao.addEventListener("click", () => {
-    const aberto = painel.classList.toggle("hidden") === false;
-    botao.textContent = aberto ? "Ocultar relatório" : "Relatório de células";
-    botao.setAttribute("aria-expanded",String(aberto));
-    if (aberto) renderRelatorioCelulas();
-  });
-  for (const id of ["relCelulaNome","relCelulaBipagem","relCelulaLocal"]) document.getElementById(id)?.addEventListener("change",renderRelatorioCelulas);
-  document.getElementById("relCelulaBusca")?.addEventListener("input",renderRelatorioCelulas);
+  const atualizar = () => {
+    resetarLimiteRenderTabela("celulas-movimentacoes");
+    renderCelulasMovimentacoes();
+  };
+  for (const id of ["relCelulaNome","relCelulaBipagem","relCelulaLocal","relCelulaTipoData","relCelulaDataInicio","relCelulaDataFim"]) document.getElementById(id)?.addEventListener("change",atualizar);
+  document.getElementById("relCelulaBusca")?.addEventListener("input",atualizar);
   document.getElementById("btnLimparRelatorioCelulas")?.addEventListener("click", () => {
-    for (const id of ["relCelulaNome","relCelulaBipagem","relCelulaLocal","relCelulaBusca"]) document.getElementById(id).value = "";
-    renderRelatorioCelulas();
+    for (const id of ["relCelulaNome","relCelulaBipagem","relCelulaLocal","relCelulaBusca","relCelulaDataInicio","relCelulaDataFim"]) document.getElementById(id).value = "";
+    document.getElementById("relCelulaTipoData").value = "envio";
+    atualizar();
   });
   document.getElementById("btnImprimirRelatorioCelulas")?.addEventListener("click",imprimirRelatorioCelulas);
 }
+
 
 function configurarCelulas() {
   configurarRelatorioCelulas();
@@ -7112,11 +7146,6 @@ function configurarCelulas() {
   const busca = document.getElementById("buscaCelula");
   if (busca) {
     busca.addEventListener("input", renderCelulas);
-  }
-
-  const buscaMovimentacoes = document.getElementById("buscaCelulaMovimentacoes");
-  if (buscaMovimentacoes) {
-    buscaMovimentacoes.addEventListener("input", renderCelulasMovimentacoes);
   }
 
   const toggleGerenciar = document.getElementById("btnToggleGerenciarCelulas");
@@ -7254,30 +7283,14 @@ function renderCelulas() {
 
 
 function renderCelulasMovimentacoes() {
-  renderRelatorioCelulas();
   const tbody = document.getElementById("listaCelulasMovimentacoes");
   if (!tbody) return;
-
-  const busca = normalizarTexto(document.getElementById("buscaCelulaMovimentacoes")?.value || "");
-  let movimentos = state.movimentacoesProducao.filter(mov => mov.tipoDestino === "celula");
-
-  if (busca) {
-    movimentos = movimentos.filter(mov => {
-      const texto = normalizarTexto([
-        mov.numeroOP,
-        mov.referencia,
-        mov.cor,
-        mov.destino,
-        mov.processo,
-        mov.status
-      ].join(" "));
-      return texto.includes(busca);
-    });
-  }
-
-  const emCelulas = movimentos.filter(mov => mov.status === "em_andamento" || !mov.status);
-  const pecasEnviadas = movimentos.reduce((soma, mov) => soma + Number(mov.quantidadeEnviada || 0), 0);
-  const pecasRecebidas = movimentos.reduce((soma, mov) => soma + Number(mov.quantidadeRecebida || 0), 0);
+  const dados = renderRelatorioCelulas();
+  // A tela e a impressão utilizam exatamente o mesmo conjunto filtrado.
+  const movimentosFiltrados = dados.selecionadas;
+  const chaveRender = "celulas-movimentacoes";
+  const movimentos = limitarItensRenderTabela(chaveRender, movimentosFiltrados);
+  const opsEmCelula = new Set(movimentosFiltrados.filter(item => item.local === "em_celula").map(({mov}) => String(mov.opId || mov.numeroOP || mov.id))).size;
 
   const setText = (id, valor) => {
     const el = document.getElementById(id);
@@ -7285,22 +7298,18 @@ function renderCelulasMovimentacoes() {
   };
 
   setText("celulasTotalCadastradas", getCelulasUnicas().length);
-  setText("celulasOpsEmAndamento", emCelulas.length);
-  setText("celulasPecasEnviadas", pecasEnviadas);
-  setText("celulasPecasRecebidas", pecasRecebidas);
-
-  const movimentosFiltrados = movimentos;
-  const chaveRender = "celulas-movimentacoes";
-  movimentos = limitarItensRenderTabela(chaveRender, movimentosFiltrados);
+  setText("celulasOpsEmAndamento", opsEmCelula);
+  setText("celulasPecasEnviadas", dados.totais.enviadas);
+  setText("celulasPecasRecebidas", dados.totais.recebidas);
 
   if (!movimentosFiltrados.length) {
-    tbody.innerHTML = `<tr><td colspan="10" class="empty">Nenhuma OP enviada para célula ainda.</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="12" class="empty">Nenhuma movimentação corresponde aos filtros.</td></tr>`;
     limparControleRenderTabela(chaveRender);
     return;
   }
 
-  tbody.innerHTML = movimentos.map(mov => `
-    <tr class="${mov.status === "em_andamento" || !mov.status ? "mov-em-celula" : ""}">
+  tbody.innerHTML = movimentos.map(({mov,bipagem,local}) => `
+    <tr class="${local === "em_celula" ? "mov-em-celula" : ""}">
       <td><strong>${escapeHtml(mov.numeroOP || "-")}</strong></td>
       <td><strong>${escapeHtml(mov.referencia || "-")}</strong></td>
       <td>${escapeHtml(mov.cor || "-")}</td>
@@ -7315,6 +7324,7 @@ function renderCelulasMovimentacoes() {
           ${escapeHtml(labelStatusMovimento(mov.status))}
         </span>
       </td>
+      <td><span class="${bipagem === "bipado" ? "cnCelRelOk" : bipagem === "nao_bipado" ? "cnCelRelPending" : "cnCelRelUnknown"}">${escapeHtml(LABEL_BIPAGEM_RELATORIO_CELULAS[bipagem])}</span></td>
       <td>
         ${mov.status === "encaminhado" ? `<span class="badge info">Encaminhado</span>` : ""}
         ${mov.status !== "finalizado" && mov.status !== "encaminhado" ? `<button class="btn btn-sm btn-success" onclick="registrarChegadaMovimentacao('${mov.id}')">Chegada</button>` : ""}

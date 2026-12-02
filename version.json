@@ -1,5 +1,5 @@
 {
-  "version": "2026-12-01-relatorio-celulas-340",
+  "version": "2026-12-01-filtros-celulas-periodo-341",
   "updatedAt": "2026-12-01T22:20:00-03:00",
-  "notes": "Relatório de células com filtros independentes por célula, bipagem, situação e busca, totais agrupados e impressão completa. Sem alteração de dados ou ações operacionais."
+  "notes": "Filtros de células integrados à tabela operacional e impressão, com início/fim inclusivos por envio ou chegada, contadores filtrados e ações preservadas."
 }
