@@ -1,7 +1,7 @@
 (() => {
   "use strict";
 
-  const LOCAL_RELEASE = "2026-12-01-filtros-celulas-periodo-341";
+  const LOCAL_RELEASE = "2026-12-01-excluir-sugestoes-silk-tecido-342";
   const INTERVALO_VERIFICACAO = 60 * 1000;
   const RELOAD_KEY = "corponu_web_release_recarregada";
 

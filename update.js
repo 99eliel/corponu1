@@ -1,5 +1,5 @@
 (() => {
-  const APP_VERSION = "2026-12-01-filtros-celulas-periodo-341";
+  const APP_VERSION = "2026-12-01-excluir-sugestoes-silk-tecido-342";
   const metaVersion = document.querySelector('meta[name="app-version"]');
   if (metaVersion) metaVersion.setAttribute("content", APP_VERSION);
 

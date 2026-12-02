@@ -1,5 +1,5 @@
 {
-  "version": "2026-12-01-filtros-celulas-periodo-341",
+  "version": "2026-12-01-excluir-sugestoes-silk-tecido-342",
   "updatedAt": "2026-12-01T22:20:00-03:00",
-  "notes": "Filtros de células integrados à tabela operacional e impressão, com início/fim inclusivos por envio ou chegada, contadores filtrados e ações preservadas."
+  "notes": "Administrador pode excluir sugestões de nomes de Silk e Tecido no Manejo Sutiã, com bloqueio persistente compartilhado e histórico das OPs preservado. Usuários comuns não podem excluir."
 }

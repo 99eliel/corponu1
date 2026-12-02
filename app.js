@@ -64,6 +64,7 @@ const state = {
   movimentacoesProducao: [],
   manejos: [],
   fasesLateraisManejoExtras: [],
+  exclusoesSugestoesNomesManejo: {silk:[],tecido:[]},
   faccoesManejoExtras: [],
   celusManejoExtras: [],
   precosReferencia: [],
@@ -557,6 +558,8 @@ function mostrarSistema() {
 }
 
 function limparListeners() {
+  fecharSugestoesNomeManejo();
+  state.exclusoesSugestoesNomesManejo = {silk:[],tecido:[]};
   state.unsubscribers.forEach(unsub => {
     try {
       unsub();
@@ -787,6 +790,7 @@ function carregarLogsSeNecessario() {
 
 function carregarDadosDaPagina(page) {
   if (page === "manejo") {
+    carregarExclusoesSugestoesNomesManejo();
     carregarPrecosReferenciaSeNecessario();
     carregarFaccoesSeNecessario();
     carregarCelulasSeNecessario();
@@ -2013,6 +2017,7 @@ function agendarAtualizacaoManejoComSoma(delay = 260) {
 }
 
 function configurarManejo() {
+  configurarSugestoesNomesManejo();
   document.querySelectorAll(".manejo-setor-btn").forEach(btn => {
     btn.addEventListener("click", () => selecionarManejoSetor(btn.dataset.setor));
   });
@@ -2816,6 +2821,7 @@ async function abrirInfoLocalManejo(opId) {
 }
 
 function renderManejoInline() {
+  fecharSugestoesNomeManejo();
   const tbody = document.getElementById("listaManejoInline");
   if (!tbody) return;
 
@@ -2857,7 +2863,7 @@ function renderManejoInline() {
           <div class="silk-fields">
             <label class="mini-field">
               <span>Nome</span>
-              <input id="${rowId}-silkNome" value="${escapeHtml(getSilkNomeManejo(manejo))}" list="manejoSilkNomesList" placeholder="Quem fez" />
+              <input id="${rowId}-silkNome" value="${escapeHtml(getSilkNomeManejo(manejo))}" ${setor === "sutia" && ehAdmin() ? 'autocomplete="off" aria-expanded="false" aria-controls="cnSugestoesNomeManejo"' : 'list="manejoSilkNomesList"'} placeholder="Quem fez" />
             </label>
             <label class="mini-field">
               <span>Data</span>
@@ -2869,7 +2875,7 @@ function renderManejoInline() {
           <div class="silk-fields tecido-fields">
             <label class="mini-field">
               <span>Nome</span>
-              <input id="${rowId}-tecidoNome" value="${escapeHtml(manejo?.tecidoNome || manejo?.tecido || "")}" list="manejoTecidoNomesList" placeholder="Quem fez" />
+              <input id="${rowId}-tecidoNome" value="${escapeHtml(manejo?.tecidoNome || manejo?.tecido || "")}" ${setor === "sutia" && ehAdmin() ? 'autocomplete="off" aria-expanded="false" aria-controls="cnSugestoesNomeManejo"' : 'list="manejoTecidoNomesList"'} placeholder="Quem fez" />
             </label>
             <label class="mini-field">
               <span>Data</span>
@@ -4128,6 +4134,192 @@ function getTodosManejosDaOrdem(op) {
 }
 
 
+function chaveSugestaoNomeManejo(nome) {
+  return String(nome || "").normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/\s+/g," ").trim().toUpperCase();
+}
+
+function sugestoesNomesManejoVisiveis(nomes,excluidas) {
+  const bloqueadas = new Set((Array.isArray(excluidas) ? excluidas : []).map(chaveSugestaoNomeManejo));
+  const unicas = new Map();
+  for (const nome of nomes) {
+    const chave = chaveSugestaoNomeManejo(nome);
+    if (chave && !bloqueadas.has(chave) && !unicas.has(chave)) unicas.set(chave,nome);
+  }
+  return [...unicas.values()].sort((a,b)=>a.localeCompare(b,"pt-BR",{numeric:true}));
+}
+
+const DOC_SUGESTOES_NOMES_MANEJO = "sugestoesNomesSilkTecidoSutia";
+const LISTAS_SUGESTOES_NOMES_MANEJO = {silk:"manejoSilkNomesList",tecido:"manejoTecidoNomesList"};
+let campoSugestaoNomeManejo = null;
+let menuSugestaoNomeManejo = null;
+let exclusaoSugestaoNomeEmAndamento = false;
+
+function carregarExclusoesSugestoesNomesManejo() {
+  const chave = "exclusoesSugestoesNomesManejo";
+  if (!state.currentUser || !state.perfil || state.listenersPorChave[chave] || state.carregandoDados[chave]) return;
+  state.carregandoDados[chave] = true;
+  registrarListenerChave(chave,onSnapshot(doc(db,"configuracoes",DOC_SUGESTOES_NOMES_MANEJO), snapshot => {
+    const dados = snapshot.data() || {};
+    state.exclusoesSugestoesNomesManejo = {
+      silk:Array.isArray(dados.silk) ? dados.silk : [],
+      tecido:Array.isArray(dados.tecido) ? dados.tecido : []
+    };
+    marcarCarregado(chave);
+    renderDatalistManejo();
+  },error => {
+    state.carregandoDados[chave] = false;
+    console.error("Erro ao carregar exclusões de sugestões de nomes.",error);
+    delete state.listenersPorChave[chave];
+  }));
+}
+
+function fecharSugestoesNomeManejo() {
+  if (campoSugestaoNomeManejo) campoSugestaoNomeManejo.setAttribute("aria-expanded","false");
+  campoSugestaoNomeManejo = null;
+  if (menuSugestaoNomeManejo) menuSugestaoNomeManejo.hidden = true;
+}
+
+function tipoCampoSugestaoNomeManejo(input) {
+  if (!(input instanceof HTMLInputElement) || !input.closest("#listaManejoInline") || getManejoSetorAtual() !== "sutia" || !ehAdmin()) return "";
+  if (input.id.endsWith("-silkNome")) return "silk";
+  if (input.id.endsWith("-tecidoNome")) return "tecido";
+  return "";
+}
+
+function posicionarSugestoesNomeManejo() {
+  if (!campoSugestaoNomeManejo?.isConnected || !tipoCampoSugestaoNomeManejo(campoSugestaoNomeManejo)) return fecharSugestoesNomeManejo();
+  const rect = campoSugestaoNomeManejo.getBoundingClientRect();
+  if (rect.bottom < 0 || rect.top > innerHeight || rect.right < 0 || rect.left > innerWidth) return fecharSugestoesNomeManejo();
+  const largura = Math.min(Math.max(rect.width,230),innerWidth-16);
+  const abaixo = innerHeight-rect.bottom;
+  const acima = rect.top;
+  const subir = abaixo < 150 && acima > abaixo;
+  const altura = Math.max(60,Math.min(320,(subir ? acima : abaixo)-8));
+  Object.assign(menuSugestaoNomeManejo.style,{width:largura+"px",left:Math.max(8,Math.min(rect.left,innerWidth-largura-8))+"px",maxHeight:altura+"px",top:subir ? "auto" : rect.bottom+4+"px",bottom:subir ? innerHeight-rect.top+4+"px" : "auto"});
+}
+
+function abrirSugestoesNomeManejo(input,mostrarTodas=false) {
+  const tipo = tipoCampoSugestaoNomeManejo(input);
+  if (!tipo) return;
+  if (campoSugestaoNomeManejo && campoSugestaoNomeManejo !== input) fecharSugestoesNomeManejo();
+  campoSugestaoNomeManejo = input;
+  input.setAttribute("aria-expanded","true");
+  if (!menuSugestaoNomeManejo) {
+    menuSugestaoNomeManejo = document.createElement("div");
+    menuSugestaoNomeManejo.id = "cnSugestoesNomeManejo";
+    menuSugestaoNomeManejo.setAttribute("aria-label","Sugestões de nomes");
+    document.body.appendChild(menuSugestaoNomeManejo);
+    menuSugestaoNomeManejo.addEventListener("pointerdown",e=>e.preventDefault());
+    menuSugestaoNomeManejo.addEventListener("click",event=>{
+      const btn = event.target.closest("button[data-sugestao-nome]");
+      const atual = campoSugestaoNomeManejo;
+      if (!btn || !atual || !tipoCampoSugestaoNomeManejo(atual)) return;
+      const nome = btn.dataset.sugestaoNome;
+      if (btn.dataset.acao === "excluir") {
+        void excluirSugestaoNomeManejo(tipoCampoSugestaoNomeManejo(atual),nome);
+        return;
+      }
+      atual.value = nome;
+      fecharSugestoesNomeManejo();
+      atual.focus();
+      atual.dispatchEvent(new Event("input",{bubbles:true}));
+      atual.dispatchEvent(new Event("change",{bubbles:true}));
+      fecharSugestoesNomeManejo();
+    });
+  }
+  const termo = mostrarTodas ? "" : chaveSugestaoNomeManejo(input.value);
+  const nomes = [...(document.getElementById(LISTAS_SUGESTOES_NOMES_MANEJO[tipo])?.options || [])].map(option=>option.value);
+  const filtradas = nomes.filter(nome=>!termo || chaveSugestaoNomeManejo(nome).includes(termo));
+  menuSugestaoNomeManejo.innerHTML = "";
+  const titulo = document.createElement("div");
+  titulo.className="cnSugNomeTitulo";
+  titulo.textContent = tipo === "silk" ? "Sugestões de Silk" : "Sugestões de Tecido";
+  menuSugestaoNomeManejo.appendChild(titulo);
+  for (const nome of filtradas) {
+    const linha = document.createElement("div");
+    linha.className="cnSugNomeLinha";
+    const escolher = document.createElement("button");
+    escolher.type="button";
+    escolher.className="cnSugNomeEscolher";
+    escolher.dataset.sugestaoNome=nome;
+    escolher.dataset.acao="escolher";
+    escolher.textContent=nome;
+    const excluir = document.createElement("button");
+    excluir.type="button";
+    excluir.className="cnSugNomeExcluir";
+    excluir.dataset.sugestaoNome=nome;
+    excluir.dataset.acao="excluir";
+    excluir.textContent="×";
+    excluir.title="Excluir "+nome+" das sugestões";
+    excluir.setAttribute("aria-label",excluir.title);
+    excluir.disabled=!state.dadosCarregados.exclusoesSugestoesNomesManejo || exclusaoSugestaoNomeEmAndamento;
+    linha.append(escolher,excluir);
+    menuSugestaoNomeManejo.appendChild(linha);
+  }
+  if (!filtradas.length) {
+    const vazio=document.createElement("div");
+    vazio.className="cnSugNomeTitulo";
+    vazio.textContent="Nenhuma sugestão. Você pode digitar um nome.";
+    menuSugestaoNomeManejo.appendChild(vazio);
+  }
+  menuSugestaoNomeManejo.hidden=false;
+  posicionarSugestoesNomeManejo();
+}
+
+async function excluirSugestaoNomeManejo(tipo,nome) {
+  if (!ehAdmin() || !state.currentUser || !Object.hasOwn(LISTAS_SUGESTOES_NOMES_MANEJO,tipo) || exclusaoSugestaoNomeEmAndamento) return;
+  const chave = chaveSugestaoNomeManejo(nome);
+  if (!chave || !state.dadosCarregados.exclusoesSugestoesNomesManejo) return;
+  if (!confirm('Excluir "'+nome+'" das sugestões de '+(tipo==="silk"?"Silk":"Tecido")+'? Os registros das OPs serão preservados.')) return;
+  const uid=state.currentUser.uid;
+  exclusaoSugestaoNomeEmAndamento=true;
+  try {
+    const ref=doc(db,"configuracoes",DOC_SUGESTOES_NOMES_MANEJO);
+    const excluidas=await runTransaction(db,async transaction=>{
+      const snapshot=await transaction.get(ref);
+      const atual=snapshot.data() || {};
+      const lista=Array.isArray(atual[tipo]) ? atual[tipo] : [];
+      const nova=[...new Set([...lista.map(chaveSugestaoNomeManejo),chave])];
+      transaction.set(ref,{[tipo]:nova,atualizadoPor:uid,atualizadoEm:serverTimestamp()},{merge:true});
+      return nova;
+    });
+    if (state.currentUser?.uid!==uid) return;
+    state.exclusoesSugestoesNomesManejo[tipo]=excluidas;
+    renderDatalistManejo();
+    toast("Sugestão excluída. O histórico das OPs foi preservado.");
+  } catch(error) {
+    console.error("Erro ao excluir sugestão de nome.",error);
+    toast("Não foi possível excluir a sugestão. Verifique a conexão e as permissões.");
+  } finally {
+    exclusaoSugestaoNomeEmAndamento=false;
+    if(campoSugestaoNomeManejo?.isConnected) abrirSugestoesNomeManejo(campoSugestaoNomeManejo,true);
+  }
+}
+
+function configurarSugestoesNomesManejo() {
+  document.addEventListener("focusin",event=>{
+    if (tipoCampoSugestaoNomeManejo(event.target)) abrirSugestoesNomeManejo(event.target,true);
+    else if (!menuSugestaoNomeManejo?.contains(event.target)) fecharSugestoesNomeManejo();
+  });
+  document.addEventListener("click",event=>{
+    if (tipoCampoSugestaoNomeManejo(event.target)) abrirSugestoesNomeManejo(event.target,true);
+    else if (!menuSugestaoNomeManejo?.contains(event.target)) fecharSugestoesNomeManejo();
+  });
+  document.addEventListener("input",event=>{
+    if (tipoCampoSugestaoNomeManejo(event.target)) abrirSugestoesNomeManejo(event.target);
+  });
+  document.addEventListener("keydown",event=>{
+    if (event.key==="Escape" && campoSugestaoNomeManejo) fecharSugestoesNomeManejo();
+    if (event.key==="ArrowDown" && tipoCampoSugestaoNomeManejo(event.target)) {
+      event.preventDefault();
+      abrirSugestoesNomeManejo(event.target,true);
+      menuSugestaoNomeManejo?.querySelector("button.cnSugNomeEscolher")?.focus();
+    }
+  });
+  window.addEventListener("scroll",()=>{if(campoSugestaoNomeManejo) posicionarSugestoesNomeManejo();},true);
+  window.addEventListener("resize",()=>{if(campoSugestaoNomeManejo) posicionarSugestoesNomeManejo();});
+}
+
 function renderDatalistManejo() {
   const fasesList = document.getElementById("manejoFasesList");
   const fasesLateraisList = document.getElementById("manejoFasesLateraisList");
@@ -4207,7 +4399,7 @@ function renderDatalistManejo() {
       });
     });
 
-    silkNomesList.innerHTML = [...nomes].sort().map(nome => `<option value="${escapeHtml(nome)}"></option>`).join("");
+    silkNomesList.innerHTML = sugestoesNomesManejoVisiveis(nomes,state.exclusoesSugestoesNomesManejo.silk).map(nome => `<option value="${escapeHtml(nome)}"></option>`).join("");
   }
 
   if (tecidoNomesList) {
@@ -4220,7 +4412,10 @@ function renderDatalistManejo() {
       });
     });
 
-    tecidoNomesList.innerHTML = [...nomes].sort().map(nome => `<option value="${escapeHtml(nome)}"></option>`).join("");
+    tecidoNomesList.innerHTML = sugestoesNomesManejoVisiveis(nomes,state.exclusoesSugestoesNomesManejo.tecido).map(nome => `<option value="${escapeHtml(nome)}"></option>`).join("");
+  }
+  if (campoSugestaoNomeManejo?.isConnected && !menuSugestaoNomeManejo?.hidden) {
+    abrirSugestoesNomeManejo(campoSugestaoNomeManejo,true);
   }
 }
 
