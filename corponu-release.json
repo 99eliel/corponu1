@@ -1,5 +1,5 @@
 {
-  "version": "2026-12-01-impressao-calcinha-filtrada-338",
-  "updatedAt": "2026-12-01T22:03:00-03:00",
-  "notes": "Impressão do Manejo Calcinha usa os mesmos filtros da tela dedicada (fase, linha, status, buscas), sem imprimir todas as OPs. Manejo Sutiã preservado."
+  "version": "2026-12-01-ordenacao-calcinha-339",
+  "updatedAt": "2026-12-01T22:14:00-03:00",
+  "notes": "Manejo Calcinha respeita as oito opções de ordenação antes da paginação e na impressão filtrada. Filtros, dados e Manejo Sutiã preservados."
 }

@@ -1,7 +1,7 @@
 (() => {
   "use strict";
 
-  const VERSION = "2026-12-01-impressao-calcinha-filtrada-338";
+  const VERSION = "2026-12-01-ordenacao-calcinha-339";
   const GUARD = "__CORPONU_MANEJO_CALCINHA_FILTROS_253__";
   const ROOT_ID = "corponuManejoCalcinhaDedicado252";
   const STYLE_ID = "corponuManejoCalcinhaDedicado253Style";
@@ -131,6 +131,46 @@
   function numeroOrdenacao(op) {
     const n = Number(String(op?.numeroOP || "").replace(/\D/g, ""));
     return Number.isFinite(n) ? n : 0;
+  }
+
+  function ordenarCalcinha(ordens, tipo) {
+    const anoPadrao = new Date().getFullYear();
+    const dados = ordens.map(op => {
+      const necessidade = String(valoresDaOp(op).necessidade || "");
+      const texto = normalizar(necessidade);
+      const dataEncontrada = texto.match(/\b(\d{4})-(\d{2})-(\d{2})\b|\b(\d{1,2})\/(\d{1,2})(?:\/(\d{4}|\d{2}))?\b/);
+      let data = "0000-00-00";
+      if (dataEncontrada) {
+        const [, isoAno, isoMes, isoDia, dia, mes, ano] = dataEncontrada;
+        const a = Number(isoAno || (ano?.length === 2 ? `20${ano}` : ano || anoPadrao));
+        const m = Number(isoMes || mes);
+        const d = Number(isoDia || dia);
+        const valida = new Date(Date.UTC(a, m - 1, d));
+        if (valida.getUTCFullYear() === a && valida.getUTCMonth() === m - 1 && valida.getUTCDate() === d) {
+          data = `${a}-${String(m).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
+        }
+      }
+      const quantidade = Number(op.quantidade || 0);
+      return { op, numero: numeroOrdenacao(op), quantidade: Number.isFinite(quantidade) ? quantidade : 0,
+        necessidade, data, urgente: Number(/URGENTE|URGENCIA/.test(texto)) };
+    });
+    const comparaTexto = (a, b) => a.necessidade.localeCompare(b.necessidade, "pt-BR", { numeric: true });
+    const comparaOP = (a, b) => a.numero - b.numero;
+    const comparaData = (a, b) => a.data.localeCompare(b.data);
+    const urgentePrimeiro = (a, b) => b.urgente - a.urgente;
+    dados.sort((a, b) => {
+      switch (tipo) {
+        case "urgente_primeiro": return urgentePrimeiro(a, b) || comparaData(a, b) || comparaOP(a, b);
+        case "necessidade_desc": return urgentePrimeiro(a, b) || comparaData(b, a) || comparaTexto(b, a) || comparaOP(b, a);
+        case "necessidade_asc": return comparaData(a, b) || comparaTexto(a, b) || comparaOP(a, b);
+        case "op_desc": return comparaOP(b, a);
+        case "op_asc": return comparaOP(a, b);
+        case "qtd_desc": return b.quantidade - a.quantidade || comparaOP(a, b);
+        case "qtd_asc": return a.quantidade - b.quantidade || comparaOP(a, b);
+        default: return comparaData(a, b) || comparaOP(a, b);
+      }
+    });
+    return dados.map(item => item.op);
   }
 
   function normalizarListaFasesOficiaisCalcinha(lista) {
@@ -399,7 +439,7 @@
 
   function filtrarOrdens(ordens) {
     const f = filtros();
-    return ordens.filter(op => {
+    const filtradas = ordens.filter(op => {
       const v = valoresDaOp(op);
       if (f.linha === "sem_linha" && v.linha) return false;
       if (f.linha && f.linha !== "sem_linha" && v.linha !== f.linha) return false;
@@ -417,7 +457,8 @@
         if (!palheiroDetalhes.includes(f.detalhes)) return false;
       }
       return true;
-    }).sort((a, b) => numeroOrdenacao(b) - numeroOrdenacao(a));
+    });
+    return ordenarCalcinha(filtradas, document.getElementById("filtroManejoOrdenacao")?.value || "padrao");
   }
 
   function statusLabel(status) {
@@ -560,7 +601,8 @@
       estadoFiltro.detalhes && `Busca: ${estadoFiltro.detalhes}`,
       estadoFiltro.linha && `Linha: ${estadoFiltro.linha === "sem_linha" ? "A definir" : labelLinha(estadoFiltro.linha)}`,
       estadoFiltro.fases.length && `Fase: ${estadoFiltro.fases.join(", ")}`,
-      estadoFiltro.status && `Status: ${statusLabel(estadoFiltro.status)}`
+      estadoFiltro.status && `Status: ${statusLabel(estadoFiltro.status)}`,
+      document.getElementById("filtroManejoOrdenacao")?.selectedOptions?.[0]?.textContent && `Ordenação: ${document.getElementById("filtroManejoOrdenacao").selectedOptions[0].textContent}`
     ].filter(Boolean);
     const totalPecas = selecionadas.reduce((total, op) => total + (Number(op.quantidade) || 0), 0);
     const conteudo = selecionadas.map(op => {
@@ -918,6 +960,12 @@
   }
 
   function instalarEventosGlobais() {
+    document.addEventListener("change", event => {
+      if (event.target?.id !== "filtroManejoOrdenacao" || !calcinhaAtiva()) return;
+      limite = PAGE_SIZE;
+      agendarRender();
+    }, true);
+
     document.addEventListener("click", event => {
       const alvo = event.target instanceof Element ? event.target : null;
       if (!alvo?.closest?.('.manejo-setor-btn[data-setor], .nav-btn[data-page]')) return;
