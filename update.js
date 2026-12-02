@@ -1,5 +1,5 @@
 (() => {
-  const APP_VERSION = "2026-12-01-excluir-sugestoes-silk-tecido-342";
+  const APP_VERSION = "2026-12-01-relatorios-bipadas-canceladas-343";
   const metaVersion = document.querySelector('meta[name="app-version"]');
   if (metaVersion) metaVersion.setAttribute("content", APP_VERSION);
 

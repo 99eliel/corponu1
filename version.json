@@ -1,5 +1,5 @@
 {
-  "version": "2026-12-01-excluir-sugestoes-silk-tecido-342",
+  "version": "2026-12-01-relatorios-bipadas-canceladas-343",
   "updatedAt": "2026-12-01T22:20:00-03:00",
-  "notes": "Administrador pode excluir sugestões de nomes de Silk e Tecido no Manejo Sutiã, com bloqueio persistente compartilhado e histórico das OPs preservado. Usuários comuns não podem excluir."
+  "notes": "Relatórios reduzidos a OPs bipadas e canceladas; histórico distingue cancelamento da OP e de movimentação, com filtros, CSV e impressão específicos."
 }

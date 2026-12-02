@@ -1415,19 +1415,13 @@
           <div class="panel-header">
             <div>
               <h3>Relatórios de produção</h3>
-              <p>Relatórios gerais usam OPs. O relatório Bipadas usa as movimentações finalizadas em Facções/Células.</p>
+              <p>Consulte o histórico de bipagem e cancelamento de OPs e movimentações.</p>
             </div>
           </div>
 
           <div class="report-buttons">
-            <button class="report-btn active" data-relatorio="enfesto">Enfesto</button>
-            <button class="report-btn" data-relatorio="corte">Corte</button>
-            <button class="report-btn" data-relatorio="separacao">Separação</button>
-            <button class="report-btn" data-relatorio="renda">Renda</button>
-            <button class="report-btn" data-relatorio="alca">Alça</button>
-            <button class="report-btn" data-relatorio="bojo">Bojo</button>
-            <button class="report-btn" data-relatorio="silk">Silk</button>
-            <button class="report-btn" data-relatorio="bipadas">Bipadas</button>
+            <button class="report-btn active" data-relatorio="bipadas" type="button">OPs bipadas</button>
+            <button class="report-btn" data-relatorio="canceladas" type="button">OPs canceladas</button>
           </div>
 
           <div class="filters">
@@ -1476,6 +1470,7 @@
               Cor
               <input id="filtroCor" type="text" placeholder="Todas" list="coresList" />
             </label>
+            <label>OP<input id="filtroRelatorioOP" type="search" placeholder="Número da OP" /></label>
 
             <div class="filter-actions">
               <button class="btn btn-primary" id="btnAplicarFiltros">Aplicar filtros</button>
@@ -1486,8 +1481,9 @@
           </div>
 
           <div class="report-title">
-            <h3 id="tituloRelatorio">Relatório de Enfesto</h3>
-            <p id="subtituloRelatorio">Processo geral: todas as ordens aparecem neste relatório.</p>
+            <h3 id="tituloRelatorio">Relatório de OPs bipadas</h3>
+            <p id="subtituloRelatorio">Histórico de bipagem.</p>
+            <p id="resumoHistoricoRelatorios" role="status" style="font-weight:700;margin-top:8px"></p>
           </div>
 
           <div class="table-wrap">
@@ -2080,8 +2076,8 @@
     #pdfPreviewBody tr.pdf-op-desmarcada333{opacity:.5}
     #pdfPreviewBody tr.pdf-op-desmarcada333 td{background:#f8fafc}
   </style>
-  <script src="update.js?v=2026-12-01-excluir-sugestoes-silk-tecido-342"></script>
-  <script type="module" src="app.js?v=2026-12-01-excluir-sugestoes-silk-tecido-342"></script>
+  <script src="update.js?v=2026-12-01-relatorios-bipadas-canceladas-343"></script>
+  <script type="module" src="app.js?v=2026-12-01-relatorios-bipadas-canceladas-343"></script>
   <div class="modal-backdrop hidden" id="modalMovimentacao">
     <div class="modal-card movimentacao-modal-card">
       <div class="modal-header">
@@ -2205,7 +2201,7 @@
   </div>
 
 
-  <script src="./corponu-atualizador.js?v=2026-12-01-excluir-sugestoes-silk-tecido-342"></script>
+  <script src="./corponu-atualizador.js?v=2026-12-01-relatorios-bipadas-canceladas-343"></script>
   <script src="./corponu-pagamentos-seguro.js?v=2026-09-22-sutia-lateral-padrao-312"></script>
   <script type="module" src="./corponu-pagamentos-manual.js?v=2026-07-30-rastreamento-enviar-manejo-17"></script>
     <script src="./corponu-necessidade-livre.js?v=2026-07-30-rastreamento-enviar-manejo-17"></script>

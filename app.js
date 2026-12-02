@@ -72,7 +72,8 @@ const state = {
   usuarios: [],
   logs: [],
   pdfImportacaoPendente: [],
-  relatorioAtual: "enfesto",
+  relatorioAtual: "bipadas",
+  ordensHistoricoRelatorios: [],
   manejoSetorAtual: "sutia",
   dadosCarregados: {},
   carregandoDados: {},
@@ -225,7 +226,7 @@ const pageInfo = {
   },
   relatorios: {
     title: "Relatórios",
-    subtitle: "Relatórios gerais, silk obrigatório e específicos por setor."
+    subtitle: "Histórico de OPs bipadas e canceladas."
   },
   usuarios: {
     title: "Usuários",
@@ -242,55 +243,9 @@ const pageInfo = {
 };
 
 const reportInfo = {
-  enfesto: {
-    title: "Relatório de Enfesto",
-    subtitle: "Processo geral: todas as ordens aparecem neste relatório.",
-    tipo: "geral"
-  },
-  corte: {
-    title: "Relatório de Corte",
-    subtitle: "Processo geral: todas as ordens aparecem neste relatório.",
-    tipo: "geral"
-  },
-  silk: {
-    title: "Relatório de Silk",
-    subtitle: "Processo obrigatório: todas as ordens aparecem neste relatório.",
-    tipo: "geral"
-  },
-  separacao: {
-    title: "Relatório de Separação",
-    subtitle: "Processo geral: todas as ordens aparecem neste relatório.",
-    tipo: "geral"
-  },
-  renda: {
-    title: "Relatório de Renda",
-    subtitle: "Relatório específico: mostra somente referências que possuem renda.",
-    tipo: "especifico",
-    campo: "possuiRenda",
-    coluna: "Renda"
-  },
-  alca: {
-    title: "Relatório de Alça",
-    subtitle: "Relatório específico: mostra somente referências que possuem alça.",
-    tipo: "especifico",
-    campo: "possuiAlca",
-    coluna: "Alça"
-  },
-  bojo: {
-    title: "Relatório de Bojo",
-    subtitle: "Relatório específico: mostra somente referências que possuem bojo.",
-    tipo: "especifico",
-    campo: "possuiBojo",
-    coluna: "Bojo"
-  },
-  bipadas: {
-    title: "Relatório de Peças Bipadas",
-    subtitle: "Mostra movimentações finalizadas/bipadas em Facções e Células.",
-    tipo: "bipado",
-    coluna: "Bipado"
-  }
+  bipadas:{title:"Relatório de OPs bipadas",subtitle:"Movimentações bipadas e OPs finalizadas no histórico. Uma OP pode ter várias movimentações."},
+  canceladas:{title:"Relatório de OPs canceladas",subtitle:"Cancelamentos de OP inteira e de movimentações, identificados separadamente. Datas e motivos ausentes não são presumidos."}
 };
-
 
 const FACCOES_EXTRAIDAS_PLANILHA = [];
 const LIGIA_MIGRACAO_DADOS_URL = 'dados-ligia-migracao.json';
@@ -580,6 +535,7 @@ function limparListeners() {
   state.listenersPorChave = {};
   state.dadosCarregados = {};
   state.carregandoDados = {};
+  state.ordensHistoricoRelatorios = [];
 }
 
 function registrarListenerChave(chave, unsubscribe) {
@@ -620,7 +576,8 @@ function iniciarDadosEssenciais() {
   }));
 
   registrarListenerChave("ordens", onSnapshot(ordensQuery, snapshot => {
-    state.ordens = snapshot.docs.map(item => ({ id: item.id, ...item.data() })).filter(op => op.excluida !== true);
+    state.ordensHistoricoRelatorios = snapshot.docs.map(item => ({ id: item.id, ...item.data() }));
+    state.ordens = state.ordensHistoricoRelatorios.filter(op => op.excluida !== true);
     marcarCarregado("ordens");
     renderPaginaAtiva();
   }, error => {
@@ -838,7 +795,7 @@ function carregarDadosDaPagina(page) {
   }
 
   if (page === "relatorios") {
-    // Relatórios só usam o que já estiver carregado. Consultas maiores devem ser feitas por filtro/período em versões futuras.
+    carregarMovimentacoesSeNecessario();
   }
 }
 
@@ -11240,214 +11197,122 @@ function imprimirRelatorioPagamento() {
 }
 
 
+function statusRelatorioHistorico(valor) {
+  return String(valor || "").normalize("NFD").replace(/[\u0300-\u036f]/g,"").trim().toUpperCase().replace(/[^A-Z0-9]+/g,"_");
+}
+
+function ordemCanceladaRelatorio(op) {
+  if (!op) return false;
+  const s = [op.localAtualMigracao,op.statusMigracaoLigia,op.status,op.relatorioMigracao].map(statusRelatorioHistorico);
+  return op.cancelada === true || op.cancelado === true || s.some(x=>["CANCELADA","CANCELADO","OP_CANCELADA","OP_CANCELADO"].includes(x));
+}
+
+function ordemBipadaRelatorio(op) {
+  if (!op || ordemCanceladaRelatorio(op) || op.excluida === true) return false;
+  return [op.localAtualMigracao,op.statusMigracaoLigia,op.status,op.relatorioMigracao].map(statusRelatorioHistorico).some(x=>["FINALIZADO_BIPADO","FINALIZADA_BIPADA","BIPADO","BIPADA","OP_BIPADA"].includes(x)) || op.bipado === true;
+}
+
+function movimentoCanceladoRelatorio(mov) {
+  return mov.cancelado === true || mov.cancelada === true || ["CANCELADO","CANCELADA"].includes(statusRelatorioHistorico(mov.status)) || statusRelatorioHistorico(mov.tipoDestino)==="FACCAO_CANCELADA";
+}
+
+function dataEventoRelatorioHistorico(valor) {
+  if (!valor) return "";
+  const data = typeof valor.toDate === "function" ? valor.toDate() : valor instanceof Date ? valor : null;
+  if (data && Number.isFinite(data.getTime())) return new Intl.DateTimeFormat("sv-SE",{timeZone:"America/Sao_Paulo",year:"numeric",month:"2-digit",day:"2-digit"}).format(data);
+  const s = String(valor).trim();
+  if (/^\d{4}-\d{2}-\d{2}(?:$|T)/.test(s)) return s.slice(0,10);
+  const m = s.match(/^(\d{2})\/(\d{2})\/(\d{4})$/);
+  return m ? m[3]+"-"+m[2]+"-"+m[1] : "";
+}
+
+function montarHistoricoRelatorios(ops,movs,tipo) {
+  const porId=new Map(),porNumero=new Map();
+  for(const op of ops) { if(op.id)porId.set(String(op.id),op); const numero=String(op.numeroOP||""); if(numero)porNumero.set(numero,porNumero.has(numero)?null:op); }
+  const linhas=[];
+  const comMovBipado=new Set();
+  const chave=(op,mov)=>String(op?.id || mov?.opId || op?.numeroOP || mov?.numeroOP || "");
+  const dadosBase=(op,mov)=>({chave:chave(op,mov),numeroOP:mov?.numeroOP||op?.numeroOP||"",referencia:mov?.referencia||op?.referencia||"",cor:mov?.cor||op?.cor||"",semana:op?.semana||"",mes:op?.mes||"",ano:op?.ano||""});
+  if(tipo==="canceladas"){
+    for(const op of ops.filter(ordemCanceladaRelatorio)) linhas.push({...dadosBase(op,null),escopo:"OP inteira",destino:op.destinoAtualMigracao||"",processo:op.processoAtualMigracao||op.faseOriginalLigia||"",quantidade:op.quantidade??"",data:dataEventoRelatorioHistorico(op.canceladaEm||op.canceladoEm|| (op.ajusteManualMigracao ? op.atualizadoEm : null)),motivo:op.motivoCancelamento||op.ultimoMotivoAjusteMigracao||"",status:"Cancelada"});
+  }
+  for(const mov of movs) {
+    const op=(mov.opId ? porId.get(String(mov.opId)) : porNumero.get(String(mov.numeroOP||"")))||null;
+    const cancelado=movimentoCanceladoRelatorio(mov);
+    const bipado=!cancelado && mov.excluido!==true && (statusRelatorioHistorico(mov.status)==="FINALIZADO" || mov.bipado===true || mov.bipadoInternamente===true || Boolean(mov.bipadoEm)) && statusRelatorioHistorico(mov.status)!=="ENCAMINHADO";
+    if(tipo==="canceladas" && cancelado) linhas.push({...dadosBase(op,mov),escopo:"Movimentação",destino:mov.destino||"",processo:mov.processo||"",quantidade:mov.quantidadeEnviada??"",data:dataEventoRelatorioHistorico(mov.canceladoEm||mov.canceladaEm||mov.chegadaCanceladaEm),motivo:mov.motivoCancelamento||mov.motivoExclusao||"",status:"Mov. cancelada"});
+    if(tipo==="bipadas" && bipado && !ordemCanceladaRelatorio(op) && op?.excluida!==true){
+      const base=dadosBase(op,mov);comMovBipado.add(base.chave);
+      const qtd=Number(mov.quantidadeRecebida||0)>0 ? Number(mov.quantidadeRecebida) : Math.max(Number(mov.quantidadeEnviada||0)-Number(mov.falta||0),0);
+      linhas.push({...base,escopo:"Movimentação bipada",destino:mov.destino||"",processo:mov.processo||"",quantidade:qtd,data:dataEventoRelatorioHistorico(mov.bipadoEm),chegada:dataEventoRelatorioHistorico(mov.dataChegada),origem:mov.movimentacaoOrigemId?"Reenvio":mov.origemBipado==="rastreamento_direto_op"?"Rastreamento":"Manejo",status:"Bipada"});
+    }
+  }
+  if(tipo==="bipadas") for(const op of ops.filter(ordemBipadaRelatorio)){
+    if(comMovBipado.has(chave(op,null)))continue;
+    linhas.push({...dadosBase(op,null),escopo:"OP inteira",destino:op.destinoAtualMigracao||"",processo:op.processoAtualMigracao||op.faseOriginalLigia||"",quantidade:op.quantidade??"",data:dataEventoRelatorioHistorico(op.bipadoEm||op.bipadaEm),chegada:dataEventoRelatorioHistorico(op.dataChegadaAtualMigracao),origem:"Histórico da OP",status:"Bipada"});
+  }
+  return linhas.sort((a,b)=>b.data.localeCompare(a.data)||String(a.numeroOP).localeCompare(String(b.numeroOP),"pt-BR",{numeric:true}));
+}
+
 function configurarRelatorios() {
-  document.querySelectorAll(".report-btn").forEach(btn => {
+  document.querySelectorAll("#relatorios .report-btn").forEach(btn => {
     btn.addEventListener("click", () => {
-      document.querySelectorAll(".report-btn").forEach(b => b.classList.remove("active"));
-      btn.classList.add("active");
-      state.relatorioAtual = btn.dataset.relatorio;
+      document.querySelectorAll("#relatorios .report-btn").forEach(b => b.classList.toggle("active",b===btn));
+      state.relatorioAtual = btn.dataset.relatorio === "canceladas" ? "canceladas" : "bipadas";
       renderRelatorio();
     });
   });
-
-  document.getElementById("btnAplicarFiltros").addEventListener("click", renderRelatorio);
-
-  document.getElementById("btnLimparFiltros").addEventListener("click", () => {
-    document.getElementById("filtroSemana").value = "";
-    document.getElementById("filtroMes").value = "";
-    document.getElementById("filtroAno").value = "";
-    document.getElementById("filtroReferencia").value = "";
-    document.getElementById("filtroCor").value = "";
+  const ids=["filtroSemana","filtroMes","filtroAno","filtroReferencia","filtroCor","filtroRelatorioOP"];
+  for(const id of ids) document.getElementById(id)?.addEventListener("input",renderRelatorio);
+  document.getElementById("btnAplicarFiltros").addEventListener("click",renderRelatorio);
+  document.getElementById("btnLimparFiltros").addEventListener("click",()=>{
+    for(const id of ids) document.getElementById(id).value="";
     renderRelatorio();
   });
-
-  document.getElementById("btnExportarCSV").addEventListener("click", exportarCSV);
-  document.getElementById("btnImprimir").addEventListener("click", () => window.print());
+  document.getElementById("btnExportarCSV").addEventListener("click",exportarCSV);
+  document.getElementById("btnImprimir").addEventListener("click",imprimirHistoricoRelatorios);
 }
 
-function getOrdensRelatorio() {
-  const info = reportInfo[state.relatorioAtual];
-  let ordens = [...state.ordens];
-
-  if (info.tipo === "especifico") {
-    ordens = ordens.filter(op => Boolean(op[info.campo]));
-  }
-
-  if (info.tipo === "bipado") {
-    ordens = ordens.filter(op => getStatusManejo(op) === "bipado");
-  }
-
-  const semana = document.getElementById("filtroSemana").value;
-  const mes = document.getElementById("filtroMes").value;
-  const ano = document.getElementById("filtroAno").value;
-  const referencia = normalizarReferencia(document.getElementById("filtroReferencia").value);
-  const cor = normalizarCor(document.getElementById("filtroCor").value);
-
-  if (semana) ordens = ordens.filter(op => String(op.semana) === String(semana));
-  if (mes) ordens = ordens.filter(op => op.mes === mes);
-  if (ano) ordens = ordens.filter(op => String(op.ano) === String(ano));
-  if (referencia) ordens = ordens.filter(op => String(op.referencia).includes(referencia));
-  if (cor) ordens = ordens.filter(op => normalizarCor(op.cor).includes(cor));
-
-  return ordens.sort((a, b) => {
-    if (Number(a.ano) !== Number(b.ano)) return Number(a.ano) - Number(b.ano);
-    if (a.mes !== b.mes) return ordemMes(a.mes) - ordemMes(b.mes);
-    if (Number(a.semana) !== Number(b.semana)) return Number(a.semana) - Number(b.semana);
-    return String(a.referencia).localeCompare(String(b.referencia));
-  });
+function dadosHistoricoRelatorios() {
+  const tipo=state.relatorioAtual==="canceladas"?"canceladas":"bipadas";
+  const v=id=>document.getElementById(id)?.value||"";
+  const filtros={semana:v("filtroSemana"),mes:v("filtroMes"),ano:v("filtroAno"),referencia:normalizarReferencia(v("filtroReferencia")),cor:normalizarCor(v("filtroCor")),op:normalizarNumeroOP(v("filtroRelatorioOP"))};
+  const dados=montarHistoricoRelatorios(state.ordensHistoricoRelatorios||[],state.movimentacoesProducao||[],tipo).filter(item=>
+    (!filtros.semana||String(item.semana)===filtros.semana)&&
+    (!filtros.mes||item.mes===filtros.mes)&&
+    (!filtros.ano||String(item.ano)===filtros.ano)&&
+    (!filtros.referencia||normalizarReferencia(item.referencia).includes(filtros.referencia))&&
+    (!filtros.cor||normalizarCor(item.cor).includes(filtros.cor))&&
+    (!filtros.op||normalizarNumeroOP(item.numeroOP).includes(filtros.op)));
+  const canceladas=tipo==="canceladas";
+  const cabecalho=["OP","Referência","Cor","Tipo de registro","Destino","Processo","Quantidade",canceladas?"Data de cancelamento":"Data da bipagem",canceladas?"Motivo":"Chegada",...(canceladas?[]:["Origem"]),"Status"];
+  const linhas=dados.map(x=>[x.numeroOP,x.referencia,x.cor,x.escopo,x.destino,x.processo,x.quantidade,dataISOParaBR(x.data)||"",canceladas?x.motivo:dataISOParaBR(x.chegada)||"",...(canceladas?[]:[x.origem]),x.status]);
+  const resumo=new Set(dados.map(x=>x.chave||x.numeroOP).filter(Boolean)).size+" OPs distintas · "+dados.length+" registros";
+  const pronto=Boolean(state.dadosCarregados.ordens&&state.dadosCarregados.movimentacoes);
+  return {tipo,cabecalho,linhas,resumo,pronto,filtros};
 }
-
-function getMovimentacoesRelatorioBipadas() {
-  let movimentos = state.movimentacoesProducao.filter(mov => mov.status === "finalizado");
-
-  const semana = document.getElementById("filtroSemana").value;
-  const mes = document.getElementById("filtroMes").value;
-  const ano = document.getElementById("filtroAno").value;
-  const referencia = normalizarReferencia(document.getElementById("filtroReferencia").value);
-  const cor = normalizarCor(document.getElementById("filtroCor").value);
-
-  movimentos = movimentos.filter(mov => {
-    const ordem = getOrdemDaMovimentacao(mov);
-
-    if (semana && String(ordem?.semana || "") !== String(semana)) return false;
-    if (mes && ordem?.mes !== mes) return false;
-    if (ano && String(ordem?.ano || "") !== String(ano)) return false;
-    if (referencia && !String(mov.referencia || "").includes(referencia)) return false;
-    if (cor && !normalizarCor(mov.cor || "").includes(cor)) return false;
-
-    return true;
-  });
-
-  return movimentos.sort((a, b) => getMovTimestamp(b) - getMovTimestamp(a));
-}
-
-
-function ordemMes(mes) {
-  const meses = [
-    "Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho",
-    "Julho", "Agosto", "Setembro", "Outubro", "Novembro", "Dezembro"
-  ];
-
-  return meses.indexOf(mes) + 1;
-}
-
 function renderRelatorio() {
-  const info = reportInfo[state.relatorioAtual];
-  document.getElementById("tituloRelatorio").textContent = info.title;
-  document.getElementById("subtituloRelatorio").textContent = info.subtitle;
-
-  const thead = document.getElementById("cabecalhoRelatorio");
-  const tbody = document.getElementById("corpoRelatorio");
-  const ordens = getOrdensRelatorio();
-
-
-  if (info.tipo === "bipado") {
-    const movimentos = getMovimentacoesRelatorioBipadas();
-
-    thead.innerHTML = `
-      <tr>
-        <th>OP</th>
-        <th>Referência</th>
-        <th>Cor</th>
-        <th>Etapa</th>
-        <th>Destino</th>
-        <th>Processo</th>
-        <th>Qtd. recebida</th>
-        <th>Chegada</th>
-        <th>Origem</th>
-        <th>Status</th>
-      </tr>
-    `;
-
-    if (!movimentos.length) {
-      tbody.innerHTML = `<tr><td colspan="10" class="empty">Nenhuma movimentação bipada encontrada.</td></tr>`;
-      return;
-    }
-
-    tbody.innerHTML = movimentos.map(mov => `
-      <tr>
-        <td><strong>${escapeHtml(mov.numeroOP || "-")}</strong></td>
-        <td>${escapeHtml(mov.referencia || "-")}</td>
-        <td><strong>${escapeHtml(mov.cor || "-")}</strong></td>
-        <td>${escapeHtml(mov.tipoDestinoLabel || labelTipoMovimento(mov.tipoDestino))}</td>
-        <td><strong>${escapeHtml(mov.destino || "-")}</strong></td>
-        <td>${escapeHtml(mov.processo || "-")}</td>
-        <td>${escapeHtml(quantidadeRecebidaMovimentacao(mov).toLocaleString("pt-BR"))}</td>
-        <td>${escapeHtml(dataISOParaBR(mov.dataChegada) || mov.dataChegada || "-")}</td>
-        <td>${escapeHtml(mov.movimentacaoOrigemId ? "Reenvio" : "Manejo")}</td>
-        <td><span class="badge ok">Bipado</span></td>
-      </tr>
-    `).join("");
-
-    return;
-  }
-
-  if (info.tipo === "geral") {
-    thead.innerHTML = `
-      <tr>
-        <th>OP</th>
-        <th>Necessidade</th>
-        <th>Referência</th>
-        <th>Cor</th>
-        <th>Produto</th>
-        <th>Qtd.</th>
-        <th>Alça</th>
-        <th>Bojo</th>
-        <th>Renda</th>
-        <th>Obs.</th>
-      </tr>
-    `;
-
-    if (!ordens.length) {
-      tbody.innerHTML = `<tr><td colspan="10" class="empty">Nenhuma ordem encontrada para este relatório.</td></tr>`;
-      return;
-    }
-
-    tbody.innerHTML = ordens.map(op => `
-      <tr>
-        <td><strong>${escapeHtml(op.numeroOP)}</strong></td>
-        <td>${escapeHtml(getNecessidadeDaOrdem(op) || "-")}</td>
-        <td>${escapeHtml(op.referencia)}</td>
-        <td><strong>${escapeHtml(op.cor || "-")}</strong></td>
-        <td>${escapeHtml(op.produtoNome)}</td>
-        <td>${op.quantidade}</td>
-        <td>${simNaoBadge(op.possuiAlca)}</td>
-        <td>${simNaoBadge(op.possuiBojo)}</td>
-        <td>${simNaoBadge(op.possuiRenda)}</td>
-        <td>${escapeHtml(op.observacoes || "-")}</td>
-      </tr>
-    `).join("");
-
-    return;
-  }
-
-  thead.innerHTML = `
-    <tr>
-      <th>OP</th>
-      <th>Necessidade</th>
-      <th>Referência</th>
-      <th>Cor</th>
-      <th>Quantidade</th>
-      <th>${escapeHtml(info.coluna)}</th>
-    </tr>
-  `;
-
-  if (!ordens.length) {
-    tbody.innerHTML = `<tr><td colspan="6" class="empty">Nenhuma ordem encontrada para este relatório.</td></tr>`;
-    return;
-  }
-
-  tbody.innerHTML = ordens.map(op => `
-    <tr>
-      <td><strong>${escapeHtml(op.numeroOP)}</strong></td>
-      <td>${escapeHtml(getNecessidadeDaOrdem(op) || "-")}</td>
-      <td>${escapeHtml(op.referencia)}</td>
-      <td><strong>${escapeHtml(op.cor || "-")}</strong></td>
-      <td>${op.quantidade}</td>
-      <td>${simNaoBadge(true)}</td>
-    </tr>
-  `).join("");
+  const dados=dadosHistoricoRelatorios(), info=reportInfo[dados.tipo];
+  document.getElementById("tituloRelatorio").textContent=info.title;
+  document.getElementById("subtituloRelatorio").textContent=info.subtitle;
+  document.getElementById("resumoHistoricoRelatorios").textContent=dados.pronto?dados.resumo:"Carregando OPs e movimentações...";
+  document.getElementById("cabecalhoRelatorio").innerHTML="<tr>"+dados.cabecalho.map(x=>"<th>"+escapeHtml(x)+"</th>").join("")+"</tr>";
+  const tbody=document.getElementById("corpoRelatorio");
+  tbody.innerHTML=dados.pronto&&dados.linhas.length?dados.linhas.map(linha=>"<tr>"+linha.map((x,i)=>"<td>"+(i===linha.length-1?'<span class="badge '+(dados.tipo==="canceladas"?"danger":"ok")+'">'+escapeHtml(x)+"</span>":escapeHtml(x===""||x==null?"—":x))+"</td>").join("")+"</tr>").join(""):'<tr><td colspan="'+dados.cabecalho.length+'" class="empty">'+(dados.pronto?"Nenhum registro encontrado para estes filtros.":"Carregando histórico...")+"</td></tr>";
+  for(const id of ["btnExportarCSV","btnImprimir"])document.getElementById(id).disabled=!dados.pronto||!dados.linhas.length;
 }
+function imprimirHistoricoRelatorios(){
+  const dados=dadosHistoricoRelatorios();
+  if(!dados.pronto||!dados.linhas.length)return toast("Não há dados para imprimir.");
+  const e=escapeHtml;
+  const filtro=Object.entries(dados.filtros).filter(([,v])=>v).map(([k,v])=>k+": "+v).join(" · ")||"Todos os registros";
+  const html='<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>'+e(reportInfo[dados.tipo].title)+'</title><style>@page{size:A4 landscape;margin:10mm}body{font:11px Arial,sans-serif;color:#172033}h1{font-size:19px}table{width:100%;border-collapse:collapse;font-size:10px}th,td{border:1px solid #aab4c1;padding:5px;text-align:left;overflow-wrap:anywhere}th{background:#eef2f8}thead{display:table-header-group}tr{break-inside:avoid}</style></head><body><h1>Corpo Nu Flow — '+e(reportInfo[dados.tipo].title)+'</h1><p>'+e(new Date().toLocaleString("pt-BR"))+' | '+e(dados.resumo)+'</p><p>'+e(filtro)+'</p><p>'+e(reportInfo[dados.tipo].subtitle)+'</p><table><thead><tr>'+dados.cabecalho.map(x=>"<th>"+e(x)+"</th>").join("")+'</tr></thead><tbody>'+dados.linhas.map(l=>"<tr>"+l.map(x=>"<td>"+e(x===""||x==null?"—":x)+"</td>").join("")+"</tr>").join("")+'</tbody></table></body></html>';
+  const janela=window.open("","_blank");
+  if(!janela)return toast("Permita pop-ups para imprimir.");
+  janela.document.open();janela.document.write(html);janela.document.close();janela.focus();
+  setTimeout(()=>{if(!janela.closed)janela.print()},150);
+}
+
 
 function configurarUsuarios() {
   const formUsuario = document.getElementById("formUsuario");
@@ -12965,100 +12830,18 @@ function renderDatalistCores() {
   datalist.innerHTML = cores.map(cor => `<option value="${escapeHtml(cor)}"></option>`).join("");
 }
 
-function getLinhasCSVRelatorio(ordens) {
-  const info = reportInfo[state.relatorioAtual];
-
-  if (info.tipo === "bipado") {
-    const linhas = [
-      ["OP", "Referência", "Cor", "Etapa", "Destino", "Processo", "Qtd. recebida", "Chegada", "Origem", "Status"]
-    ];
-
-    getMovimentacoesRelatorioBipadas().forEach(mov => {
-      linhas.push([
-        mov.numeroOP || "",
-        mov.referencia || "",
-        mov.cor || "",
-        mov.tipoDestinoLabel || labelTipoMovimento(mov.tipoDestino),
-        mov.destino || "",
-        mov.processo || "",
-        quantidadeRecebidaMovimentacao(mov),
-        dataISOParaBR(mov.dataChegada) || mov.dataChegada || "",
-        mov.movimentacaoOrigemId ? "Reenvio" : "Manejo",
-        "Bipado"
-      ]);
-    });
-
-    return linhas;
-  }
-
-  if (info.tipo === "geral") {
-    const linhas = [
-      ["OP", "Necessidade", "Referência", "Cor", "Produto", "Quantidade", "Alça", "Bojo", "Renda", "Observações"]
-    ];
-
-    ordens.forEach(op => {
-      linhas.push([
-        op.numeroOP,
-        getNecessidadeDaOrdem(op) || "",
-        op.referencia,
-        op.cor || "",
-        op.produtoNome,
-        op.quantidade,
-        op.possuiAlca ? "Sim" : "Não",
-        op.possuiBojo ? "Sim" : "Não",
-        op.possuiRenda ? "Sim" : "Não",
-        op.observacoes || ""
-      ]);
-    });
-
-    return linhas;
-  }
-
-  const linhas = [
-    ["OP", "Necessidade", "Referência", "Cor", "Quantidade", info.coluna]
-  ];
-
-  ordens.forEach(op => {
-    linhas.push([
-      op.numeroOP,
-      getNecessidadeDaOrdem(op) || "",
-      op.referencia,
-      op.cor || "",
-      op.quantidade,
-      "Sim"
-    ]);
-  });
-
-  return linhas;
-}
-
-
 function exportarCSV() {
-  const info = reportInfo[state.relatorioAtual];
-  const ordens = getOrdensRelatorio();
-  const temDados = info.tipo === "bipado" ? getMovimentacoesRelatorioBipadas().length : ordens.length;
-
-  if (!temDados) {
-    toast("Não há dados para exportar.");
-    return;
-  }
-
-  const linhas = getLinhasCSVRelatorio(ordens);
-
-  const csv = linhas
-    .map(linha => linha.map(campo => `"${String(campo).replaceAll('"', '""')}"`).join(";"))
-    .join("\n");
-
-  const blob = new Blob(["\uFEFF" + csv], { type: "text/csv;charset=utf-8;" });
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement("a");
-
-  link.href = url;
-  link.download = `${reportInfo[state.relatorioAtual].title.replaceAll(" ", "_")}.csv`;
-  link.click();
-
-  URL.revokeObjectURL(url);
-  registrarLog("relatorio_exportado", "relatorio", state.relatorioAtual, `${reportInfo[state.relatorioAtual].title} exportado em CSV`);
+  const dados=dadosHistoricoRelatorios();
+  if(!dados.pronto||!dados.linhas.length)return toast("Não há dados para exportar.");
+  const csv=[dados.cabecalho,...dados.linhas].map(linha=>linha.map(campo=>{
+    let texto=String(campo??"");
+    if(/^[=+\-@\t\r]/.test(texto))texto="'"+texto;
+    return '"'+texto.replaceAll('"','""')+'"';
+  }).join(";")).join("\n");
+  const blob=new Blob(["\uFEFF"+csv],{type:"text/csv;charset=utf-8;"});
+  const url=URL.createObjectURL(blob),link=document.createElement("a");
+  link.href=url;link.download="OPs_"+dados.tipo+".csv";link.click();URL.revokeObjectURL(url);
+  registrarLog("relatorio_exportado","relatorio",dados.tipo,reportInfo[dados.tipo].title+" exportado em CSV");
 }
 
 function preencherAnoAtual() {
