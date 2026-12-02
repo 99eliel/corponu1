@@ -1,7 +1,7 @@
 (() => {
   "use strict";
 
-  const VERSION = "2026-08-26-manejo-calcinha-filtros-identidade-256";
+  const VERSION = "2026-12-01-impressao-calcinha-filtrada-338";
   const GUARD = "__CORPONU_MANEJO_CALCINHA_FILTROS_253__";
   const ROOT_ID = "corponuManejoCalcinhaDedicado252";
   const STYLE_ID = "corponuManejoCalcinhaDedicado253Style";
@@ -542,6 +542,76 @@
     }
   }
 
+  // A impressão consulta o mesmo conjunto completo usado pelo filtro da tela,
+  // não a tabela legada nem as primeiras PAGE_SIZE OPs do DOM.
+  function imprimirFiltradas() {
+    if (!calcinhaAtiva()) return false;
+
+    const selecionadas = filtrarOrdens(ordensCalcinha());
+    if (!selecionadas.length) {
+      mensagem("Nenhuma OP de Calcinha corresponde aos filtros para impressão.", "erro");
+      return false;
+    }
+
+    const estadoFiltro = filtros();
+    const filtrosAtivos = [
+      estadoFiltro.op && `OP: ${estadoFiltro.op}`,
+      estadoFiltro.referencia && `Referência: ${estadoFiltro.referencia}`,
+      estadoFiltro.detalhes && `Busca: ${estadoFiltro.detalhes}`,
+      estadoFiltro.linha && `Linha: ${estadoFiltro.linha === "sem_linha" ? "A definir" : labelLinha(estadoFiltro.linha)}`,
+      estadoFiltro.fases.length && `Fase: ${estadoFiltro.fases.join(", ")}`,
+      estadoFiltro.status && `Status: ${statusLabel(estadoFiltro.status)}`
+    ].filter(Boolean);
+    const totalPecas = selecionadas.reduce((total, op) => total + (Number(op.quantidade) || 0), 0);
+    const conteudo = selecionadas.map(op => {
+      const valores = valoresDaOp(op);
+      const dados = [
+        op.numeroOP || "-",
+        op.referencia || "-",
+        op.produtoNome || "-",
+        op.cor || "-",
+        op.quantidade ?? 0,
+        labelLinha(valores.linha) || "A definir",
+        valores.fase || "A definir",
+        valores.necessidade || "—",
+        statusLabel(statusDaOp(op))
+      ];
+      return `<tr>${dados.map(valor => `<td>${escapeHtml(valor)}</td>`).join("")}</tr>`;
+    }).join("");
+    const janela = window.open("", "_blank", "width=1200,height=820");
+    if (!janela) {
+      mensagem("O navegador bloqueou a janela de impressão. Permita pop-ups e tente novamente.", "erro");
+      return false;
+    }
+
+    janela.document.open();
+    janela.document.write(`<!doctype html><html lang="pt-BR"><head><meta charset="utf-8">
+      <title>Manejo Calcinha — OPs filtradas</title>
+      <style>
+        *{box-sizing:border-box}
+        body{font-family:Arial,sans-serif;color:#0f172a;margin:18px}
+        h1{font-size:20px;margin:0 0 8px}
+        .resumo{font-size:12px;color:#334155;margin:0 0 8px}
+        .filtros{font-size:11px;padding:9px;border:1px solid #cbd5e1;border-radius:6px;margin-bottom:12px;overflow-wrap:anywhere}
+        table{width:100%;border-collapse:collapse;font-size:10px}
+        th,td{border:1px solid #cbd5e1;padding:5px;text-align:left;vertical-align:top;overflow-wrap:anywhere}
+        th{background:#e2e8f0}
+        thead{display:table-header-group}
+        tr{break-inside:avoid}
+        @page{size:landscape;margin:10mm}
+        @media print{body{margin:0}}
+      </style></head><body>
+      <h1>Manejo Calcinha — itens filtrados</h1>
+      <p class="resumo">${selecionadas.length.toLocaleString("pt-BR")} OP(s) | ${totalPecas.toLocaleString("pt-BR")} peça(s) | ${escapeHtml(new Date().toLocaleString("pt-BR"))}</p>
+      <div class="filtros">${filtrosAtivos.length ? escapeHtml(filtrosAtivos.join(" + ")) : "Todos os registros"}</div>
+      <table><thead><tr><th>Nº OP</th><th>Referência</th><th>Produto</th><th>Cor</th><th>QTI</th><th>Linha</th><th>Fase</th><th>Necessidade</th><th>Status</th></tr></thead>
+      <tbody>${conteudo}</tbody></table></body></html>`);
+    janela.document.close();
+    janela.focus();
+    setTimeout(() => { if (!janela.closed) janela.print(); }, 250);
+    return true;
+  }
+
   function agendarRender() {
     if (renderAgendado) return;
     renderAgendado = true;
@@ -876,6 +946,7 @@
     render,
     salvar,
     atualizar,
+    imprimirFiltradas,
     drafts,
     fasesSelecionadas
   };
